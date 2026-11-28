@@ -40,9 +40,10 @@ final class ReportWindowController: NSObject, WKScriptMessageHandler, WKNavigati
         w.setFrameAutosaveName("HopperSafeReport")
         window = w
 
-        engine.$latest.combineLatest(engine.$isRunning)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _, _ in
+        // Any engine or settings change (new results, updated check set, toggled checks).
+        engine.objectWillChange.merge(with: settings.objectWillChange)
+            .debounce(for: .milliseconds(150), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in
                 guard let self, self.window?.isVisible == true else { return }
                 self.render()
             }
@@ -154,12 +155,23 @@ enum ReportHTML {
           <p>Each check reports a value from 0 to 1. The score is the weighted average of the checks that ran,
           scaled to 0–100: <code>Σ weight × value ÷ Σ weight × 100</code>. A check counts as a risk signal
           at 0.25 or above. <b>Low</b> 0–30 · <b>Medium</b> 31–60 · <b>High</b> 61–100.</p>
-          <p>All checks run locally and only read settings; none send data anywhere unless marked
-          <span class="tag net">network</span>. Signals are heuristics, not a verdict.</p>
+          <p>Checks run locally and only read settings; only checks marked <span class="tag net">network</span>
+          send a request. Signals are heuristics, not a verdict.</p>
+          \(setInfo(engine))
         </footer>
         <script>function post(a){window.webkit.messageHandlers.hs.postMessage(a)}</script>
         </body></html>
         """
+    }
+
+    private static func setInfo(_ engine: CheckEngine) -> String {
+        guard let l = engine.loaded else { return "" }
+        var text = "Check set: \(esc(l.manifest.name ?? "Checks")) · version \(l.manifest.version) · \(l.origin.label)"
+        if let last = CheckStore.lastUpdateCheck {
+            text += " · last update check \(last.formatted(date: .abbreviated, time: .shortened))"
+        }
+        if let status = engine.updateStatus { text += " · \(esc(status))" }
+        return "<p class=\"small\">\(text)</p>"
     }
 
     private static func row(def: CheckDefinition, result r: CheckResult?, enabled: Bool, totalWeight: Double) -> String {
@@ -193,8 +205,7 @@ enum ReportHTML {
             guard let adv = def.advice, let r, r.isHit else { return "" }
             return "<p class=\"advice\"><b>To lower it:</b> \(esc(adv))</p>"
         }()
-        let tags = (def.network == true ? "<span class=\"tag net\">network</span>" : "")
-            + (def.sha256 != nil ? "<span class=\"tag\">remote · sha256</span>" : "")
+        let tags = def.network == true ? "<span class=\"tag net\">network</span>" : ""
 
         return """
         <section class="check \(state)">

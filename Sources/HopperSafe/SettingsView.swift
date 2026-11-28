@@ -4,8 +4,6 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var engine = CheckEngine.shared
-    @State private var updating = false
-    @State private var updateMessage: String?
 
     var body: some View {
         Form {
@@ -33,32 +31,44 @@ struct SettingsView: View {
                 Toggle("Show score in the menu bar", isOn: $settings.showScoreInMenuBar)
             }
 
-            Section("Check scripts") {
-                Picker("Source", selection: $settings.source) {
-                    ForEach(ScriptSource.allCases, id: \.self) { Text($0.label).tag($0) }
+            Section("Check updates") {
+                Picker("Fetch latest checks", selection: $settings.updatePolicy) {
+                    ForEach(UpdatePolicy.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
-                .onChange(of: settings.source) { engine.reloadManifest() }
-                if settings.source == .remote {
-                    TextField("Manifest URL (https://…/manifest.json)", text: $settings.remoteManifestURL)
-                    Toggle("Update remote checks daily", isOn: $settings.autoUpdateRemote)
-                    HStack {
-                        Button("Download Now") { download() }
-                            .disabled(updating || settings.remoteManifestURL.isEmpty)
-                        if updating { ProgressView().controlSize(.small) }
-                        if let updateMessage { Text(updateMessage).font(.caption).foregroundStyle(.secondary) }
+                TextField("Update URL", text: $settings.updateURL)
+                    .font(.system(.caption, design: .monospaced))
+                HStack {
+                    Button("Check for Updates Now") { update() }
+                        .disabled(engine.isUpdating || settings.updateURL.isEmpty)
+                    if settings.updateURL != CheckStore.defaultUpdateURL {
+                        Button("Use Default URL") { settings.updateURL = CheckStore.defaultUpdateURL }
                     }
-                    Text("Remote scripts run on this Mac with your user's permissions. Every script must have a sha256 in the manifest; it is verified on download and before each run.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    if engine.isUpdating { ProgressView().controlSize(.small) }
+                }
+                if let status = engine.updateStatus {
+                    Text(status).font(.caption).foregroundStyle(.secondary)
+                }
+                if let l = engine.loaded {
+                    LabeledContent("Active checks") {
+                        Text("\(l.manifest.name ?? "Checks") · version \(l.manifest.version) · \(l.origin.label)")
+                    }
+                }
+                if let last = CheckStore.lastUpdateCheck {
+                    LabeledContent("Last update check") { Text(last.formatted(date: .abbreviated, time: .shortened)) }
                 }
                 if let err = engine.lastError {
                     Text(err).font(.caption).foregroundStyle(.orange)
                 }
+                Text("Updates are downloaded from the URL above; each script's sha256 from the manifest is verified on download and before every run. Scripts run with your user's permissions.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Button("Show Scripts in Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([CheckStore.directory(for: settings.source)])
+                    if let dir = engine.loaded?.directory {
+                        NSWorkspace.shared.activateFileViewerSelecting([dir.appendingPathComponent("manifest.json")])
+                    }
                 }
             }
 
-            Section("Checks") {
+            Section("Checks (\(engine.loaded?.manifest.checks.count ?? 0) in the active set)") {
                 ForEach(engine.loaded?.manifest.checks ?? []) { check in
                     Toggle(isOn: Binding(get: { settings.isEnabled(check) },
                                          set: { settings.setEnabled(check, $0) })) {
@@ -66,6 +76,11 @@ struct SettingsView: View {
                             Text("\(check.name)  ·  weight \(Int(check.weight))\(check.network == true ? "  ·  network" : "")")
                             if let desc = check.description {
                                 Text(desc).font(.caption).foregroundStyle(.secondary)
+                            }
+                            if let r = engine.latest?.results.first(where: { $0.id == check.id }) {
+                                Text("Last result: " + (r.error ?? r.detail))
+                                    .font(.caption).foregroundStyle(r.isHit ? .orange : .secondary)
+                                    .lineLimit(2)
                             }
                         }
                     }
@@ -76,17 +91,7 @@ struct SettingsView: View {
         .frame(width: 540, height: 640)
     }
 
-    private func download() {
-        updating = true
-        updateMessage = nil
-        Task { @MainActor in
-            do {
-                try await engine.updateRemote()
-                updateMessage = "Downloaded \(engine.loaded?.manifest.checks.count ?? 0) checks"
-            } catch {
-                updateMessage = error.localizedDescription
-            }
-            updating = false
-        }
+    private func update() {
+        Task { @MainActor in try? await engine.updateChecks() }
     }
 }

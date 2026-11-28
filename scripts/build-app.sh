@@ -5,6 +5,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+python3 scripts/update-manifest.py --check   # refuse to ship stale sha256 hashes
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/HopperSafe"
 APP="build/HopperSafe.app"

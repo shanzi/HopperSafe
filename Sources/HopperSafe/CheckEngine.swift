@@ -9,11 +9,11 @@ final class CheckEngine: ObservableObject {
     @Published private(set) var isRunning = false
     @Published private(set) var loaded: LoadedManifest?
     @Published private(set) var lastError: String?
+    @Published private(set) var isUpdating = false
+    /// Outcome of the last update check, for Settings and the report.
+    @Published private(set) var updateStatus: String?
 
     var onAssessment: ((Assessment) -> Void)?
-    /// Used by the CLI to pick a source without changing the saved preference.
-    var sourceOverride: ScriptSource?
-    private var source: ScriptSource { sourceOverride ?? settings.source }
 
     private let settings = AppSettings.shared
     private static let lastFile = CheckStore.appSupport.appendingPathComponent("last-assessment.json")
@@ -29,17 +29,34 @@ final class CheckEngine: ObservableObject {
 
     func reloadManifest() {
         do {
-            loaded = try CheckStore.load(source)
+            loaded = try CheckStore.loadActive()
             lastError = nil
         } catch {
-            lastError = "\(source.label): \(error.localizedDescription)"
-            loaded = try? CheckStore.load(.builtin)   // fall back so checks still run
+            lastError = error.localizedDescription
         }
     }
 
-    func updateRemote() async throws {
-        try await CheckStore.updateRemote(from: settings.remoteManifestURL)
-        reloadManifest()
+    /// Fetches the latest check set from the update URL. Errors are reported in `updateStatus`
+    /// and also thrown for callers that want to show them.
+    @discardableResult
+    func updateChecks() async throws -> UpdateResult {
+        isUpdating = true
+        defer { isUpdating = false }
+        do {
+            let result = try await CheckStore.update(from: settings.updateURL)
+            switch result {
+            case .upToDate(let v):
+                updateStatus = "Up to date (version \(v))"
+            case .updated(let from, let to, let changed):
+                updateStatus = "Updated from version \(from) to \(to)"
+                    + (changed.isEmpty ? "" : " · changed: \(changed.joined(separator: ", "))")
+            }
+            reloadManifest()
+            return result
+        } catch {
+            updateStatus = "Update failed: \(error.localizedDescription)"
+            throw error
+        }
     }
 
     @discardableResult
@@ -48,10 +65,9 @@ final class CheckEngine: ObservableObject {
         isRunning = true
         defer { isRunning = false }
 
-        if sourceOverride == nil, settings.source == .remote, settings.autoUpdateRemote, !settings.remoteManifestURL.isEmpty,
-           Date().timeIntervalSince(CheckStore.remoteUpdatedAt ?? .distantPast) > 24 * 3600 {
-            do { try await CheckStore.updateRemote(from: settings.remoteManifestURL) } catch {
-                NSLog("HopperSafe: remote update failed: \(error.localizedDescription)")
+        if settings.updateIsDue {
+            do { try await updateChecks() } catch {
+                NSLog("HopperSafe: check update failed: \(error.localizedDescription)")
             }
         }
         reloadManifest()
@@ -66,7 +82,7 @@ final class CheckEngine: ObservableObject {
         }
         let results = defs.compactMap { byID[$0.id] }
         let assessment = Scorer.assess(results, trigger: trigger,
-                                       source: loaded.manifest.name ?? loaded.source.label)
+                                       source: "\(loaded.manifest.name ?? "Checks") v\(loaded.manifest.version)")
         latest = assessment
         persist(assessment)
         onAssessment?(assessment)

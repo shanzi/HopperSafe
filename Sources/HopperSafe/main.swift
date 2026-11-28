@@ -1,17 +1,18 @@
 import AppKit
 
 // CLI:
-//   HopperSafe --check [--all] [--remote] [--html out.html]   run once, print a report, exit 0 low / 1 medium / 2 high
-//   HopperSafe --update-remote <url>        download + verify a remote manifest, then exit
+//   HopperSafe --check [--all] [--html out.html]   run once, print a report, exit 0 low / 1 medium / 2 high
+//   HopperSafe --update [manifest-url]             fetch the latest checks (default: saved update URL)
 // Without arguments it starts the menu bar app.
 let args = CommandLine.arguments
 
-if let i = args.firstIndex(of: "--update-remote") {
-    let url = i + 1 < args.count ? args[i + 1] : ""
-    Task {
+if let i = args.firstIndex(of: "--update") {
+    Task { @MainActor in
+        if i + 1 < args.count, !args[i + 1].hasPrefix("--") { AppSettings.shared.updateURL = args[i + 1] }
         do {
-            let m = try await CheckStore.updateRemote(from: url)
-            print("Downloaded \(m.checks.count) checks to \(CheckStore.remoteDirectory.path)")
+            try await CheckEngine.shared.updateChecks()
+            print(CheckEngine.shared.updateStatus ?? "")
+            if let l = CheckEngine.shared.loaded { print("Active: \(l.origin.label) at \(l.directory.path)") }
             exit(0)
         } catch {
             FileHandle.standardError.write(Data("Update failed: \(error.localizedDescription)\n".utf8))
@@ -23,7 +24,6 @@ if let i = args.firstIndex(of: "--update-remote") {
 
 if args.contains("--check") {
     Task { @MainActor in
-        if args.contains("--remote") { CheckEngine.shared.sourceOverride = .remote }
         let result = await CheckEngine.shared.run(trigger: .manual)
         if let err = CheckEngine.shared.lastError { FileHandle.standardError.write(Data("\(err)\n".utf8)) }
         guard let a = result else {

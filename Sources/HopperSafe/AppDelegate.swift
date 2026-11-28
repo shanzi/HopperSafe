@@ -176,14 +176,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sub.addItem(toggle("Every \(settings.intervalMinutes) minutes", settings.periodic, #selector(togglePeriodic)))
         auto.submenu = sub
         menu.addItem(auto)
+        menu.addItem(checksMenuItem())
 
         if settings.isSnoozed {
             let item = NSMenuItem(title: "Resume Warnings", action: #selector(unsnooze), keyEquivalent: "")
-            item.target = self
-            menu.addItem(item)
-        }
-        if settings.source == .remote {
-            let item = NSMenuItem(title: "Update Remote Checks", action: #selector(updateRemote), keyEquivalent: "")
             item.target = self
             menu.addItem(item)
         }
@@ -192,6 +188,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(prefs)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit HopperSafe", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    /// "Checks" submenu built from the active manifest: toggle each check, see its last result.
+    private func checksMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "Checks", action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        let checks = engine.loaded?.manifest.checks ?? []
+        let results = Dictionary((engine.latest?.results ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let enabledCount = checks.filter { settings.isEnabled($0) }.count
+        sub.addItem(disabled("\(enabledCount) of \(checks.count) checks enabled"))
+        for c in checks {
+            let on = settings.isEnabled(c)
+            var title = "\(c.name)  ·  \(Int(c.weight))"
+            if on, let r = results[c.id] {
+                title += r.error != nil ? "  ·  error" : (r.isHit ? "  ·  +\(Int(r.contribution.rounded()))" : "  ·  OK")
+            }
+            let mi = toggle(title, on, #selector(toggleCheck(_:)))
+            mi.representedObject = c.id
+            mi.toolTip = [c.description, results[c.id].map { "Last result: " + ($0.error ?? $0.detail) }]
+                .compactMap { $0 }.joined(separator: "\n")
+            if on, let r = results[c.id], r.isHit {
+                mi.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "risk")
+            }
+            sub.addItem(mi)
+        }
+        sub.addItem(.separator())
+        let update = action(engine.isUpdating ? "Checking for Updates…" : "Check for Updates",
+                            #selector(updateChecks))
+        if engine.isUpdating { update.action = nil }
+        sub.addItem(update)
+        if let l = engine.loaded {
+            sub.addItem(disabled("Version \(l.manifest.version) · \(l.origin.label)"))
+        }
+        if let status = engine.updateStatus { sub.addItem(disabled(status)) }
+        item.submenu = sub
+        return item
     }
 
     private func disabled(_ title: String, bold: Bool = false) -> NSMenuItem {
@@ -228,11 +260,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func togglePeriodic() { settings.periodic.toggle() }
     @objc private func unsnooze() { settings.snoozedUntil = nil }
 
-    @objc private func updateRemote() {
+    @objc private func toggleCheck(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String,
+              let check = engine.loaded?.manifest.checks.first(where: { $0.id == id }) else { return }
+        settings.setEnabled(check, !settings.isEnabled(check))
+    }
+
+    @objc private func updateChecks() {
         Task { @MainActor in
             do {
-                try await engine.updateRemote()
-                checkNow()
+                if case .updated = try await engine.updateChecks() { checkNow() }
             } catch {
                 let alert = NSAlert(error: error)
                 NSApp.activate(ignoringOtherApps: true)

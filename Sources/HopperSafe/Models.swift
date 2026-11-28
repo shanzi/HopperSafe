@@ -12,9 +12,9 @@ struct CheckDefinition: Codable, Identifiable, Hashable {
     var name: String
     /// Relative importance. Scores are normalised over the weights of checks that ran.
     var weight: Double
-    /// Script path relative to the manifest (or an https URL in a remote manifest).
+    /// Script path relative to the manifest (or an absolute https URL).
     var script: String
-    /// Required for remote checks; verified on download and again before every run.
+    /// Required for updates; verified on download and again before every run.
     var sha256: String?
     var description: String?
     /// What to change to lower this signal (shown in the report window).

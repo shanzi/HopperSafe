@@ -11,14 +11,16 @@ The approach follows claudeflag.com: everything runs locally and only reads sett
 scripts/build-app.sh             # -> build/HopperSafe.app (ad-hoc signed)
 scripts/build-app.sh --install   # also copies it to /Applications and starts it
 swift run HopperSafe --check --all            # one-shot report in the terminal
-swift run HopperSafe --update-remote <url>    # download + verify a remote manifest
-swift run HopperSafe --check --remote         # run the downloaded remote set
+swift run HopperSafe --update [manifest-url]  # fetch the latest checks now
+python3 scripts/update-manifest.py            # refresh sha256 + bump version after editing a check
 swift run HopperSafe --check --html out.html  # also write the report page as HTML
 open build/HopperSafe.app --args --show-report  # start with the report window open
 ```
 
 ## Menu and report window
 
+- The **Checks** submenu lists every check in the active set with its weight and last result. Click a check to turn it on or off.
+  It also has **Check for Updates** and shows the active version.
 - The menu shows the score, the time of the last check, and the **top 3 risk signals**. The score line, each risk line and
   **Show All Checks…** open the report window.
 - The report window is a web view. It lists every check, including ones that are switched off, with what was found,
@@ -47,7 +49,7 @@ open build/HopperSafe.app --args --show-report  # start with the report window o
 | registries | 5 | npm/yarn/pip/uv/conda/cargo/go/Homebrew China mirrors |
 | fonts | 3 | User-installed Simplified Chinese fonts (macOS's own fonts are ignored) |
 | apps | 2 | WeChat, QQ, DingTalk, Feishu, … |
-| ip_geo | 20 | **Off by default.** Public IP country/ASN via ipinfo.io (sends a network request) |
+| ip_geo | 20 | Public IP country/ASN/time zone via ipinfo.io. **This is the only check that sends a network request**; turn it off under Checks if you don't want that |
 
 ## Automatic triggers (Settings or the menu's Automatic Checks submenu)
 
@@ -74,27 +76,39 @@ error=why it failed    # optional; the check is then left out of the score
 The default timeout is 8 s and can be changed per check with `timeout`. `PATH` includes Homebrew,
 and `HOPPERSAFE=1` is set.
 
-## Remote checks
+## Updating the checks
 
-Settings → Check scripts → Source: **Remote manifest**. Enter an `https://` URL that points to a manifest.json:
+The check scripts in this repo (`checks/`) are the single source. The app ships with a copy and updates
+itself from GitHub:
+
+- Update URL (default): `https://raw.githubusercontent.com/shanzi/HopperSafe/main/checks/manifest.json`.
+  You can change it in Settings → Check updates.
+- **Fetch latest checks:** before every check, once a day (the default), once a week, once a month, or only when asked
+  (Settings, **Checks ▸ Check for Updates**, or `--update`).
+- If the remote manifest has a higher `version` than the active set, its scripts are downloaded into
+  `~/Library/Application Support/HopperSafe/checks`. Scripts whose sha256 has not changed are reused, not downloaded again.
+  The whole set is replaced in one step. When a newer app ships with a higher bundled version, the bundled set wins.
+- Every script must have a `sha256` in the manifest. It is checked on download and again before each run.
+  This catches corrupted or swapped files, but it doesn't prove who published them: the hashes come from the
+  same place as the scripts. Only point the update URL at a repo you trust.
+- The Settings list, the Checks submenu and the report page are built from the active manifest. Added, removed or
+  reworded checks show up after an update with no app change. New checks are on unless they set `"enabledByDefault": false`.
+
+### Publishing a change
+
+1. Edit or add a script in `checks/` and its entry in `checks/manifest.json` (`id`, `name`, `weight`, `script`,
+   `description`, `advice`, and optionally `network`, `timeout`, `enabledByDefault`).
+2. `python3 scripts/update-manifest.py` refreshes the sha256 hashes and bumps `version`.
+3. Commit and push to `main`. Apps pick it up on their next update check (GitHub's raw CDN can lag a few minutes).
+
+`scripts/build-app.sh` refuses to build if the hashes in the manifest are stale.
+
+Manifest entry example:
 
 ```json
-{
-  "version": 1,
-  "name": "My team checks",
-  "checks": [
-    { "id": "timezone", "name": "Time zone", "weight": 25,
-      "script": "timezone.sh",
-      "sha256": "<shasum -a 256 timezone.sh>",
-      "description": "What the check looks at (shown in the report)",
-      "advice": "How to lower this signal (shown when flagged)" }
-  ]
-}
+{ "id": "timezone", "name": "System time zone", "weight": 25,
+  "script": "timezone.sh",
+  "sha256": "<filled in by update-manifest.py>",
+  "description": "What the check looks at (shown in the report and Settings)",
+  "advice": "How to lower this signal (shown when flagged)" }
 ```
-
-- `script` is resolved relative to the manifest URL (or is an absolute https URL).
-- **Every script must have a `sha256`.** It is checked when the script is downloaded and again before each run.
-  A script that does not match is refused.
-- Downloads go to `~/Library/Application Support/HopperSafe/remote-checks`; a new download replaces the old set in one step.
-  When automatic updates are on, the set is refreshed once a day.
-- Remote scripts run as your user. Only use manifests you control.

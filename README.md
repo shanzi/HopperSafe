@@ -3,7 +3,7 @@
 > **App:** this repo now contains a macOS menu bar app that checks this Mac for signals of a "risky" AI-tool
 > environment (China time zone/locale/IME, relayed `ANTHROPIC_BASE_URL`, proxies, China DNS/mirrors, …), scores
 > them 0–100 and warns with a popup. Checks run automatically on network change, wake, login, and every 30 min.
-> Build: `scripts/build-app.sh`. Details, scoring and the check-script protocol: [docs/CHECKS.md](docs/CHECKS.md).
+> Checks are shell scripts in `checks/`; the app updates them from this repo on GitHub. Build: `scripts/build-app.sh`. Details, scoring and the check-script protocol: [docs/CHECKS.md](docs/CHECKS.md).
 > Layout: `Sources/HopperSafe/` (Swift, AppKit + SwiftUI), `checks/` (bundled scripts + `manifest.json`).
 
 Notes on controlling which apps can run, and where they can connect, on macOS.
