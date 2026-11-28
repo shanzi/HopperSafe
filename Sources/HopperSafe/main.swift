@@ -1,7 +1,7 @@
 import AppKit
 
 // CLI:
-//   HopperSafe --check [--all] [--remote]   run once, print a report, exit 0 low / 1 medium / 2 high
+//   HopperSafe --check [--all] [--remote] [--html out.html]   run once, print a report, exit 0 low / 1 medium / 2 high
 //   HopperSafe --update-remote <url>        download + verify a remote manifest, then exit
 // Without arguments it starts the menu bar app.
 let args = CommandLine.arguments
@@ -32,6 +32,10 @@ if args.contains("--check") {
         }
         print("\(a.level.label): \(a.score)/100  (\(a.source))")
         print(a.report(includeAll: args.contains("--all")))
+        if let h = args.firstIndex(of: "--html"), h + 1 < args.count {
+            try? ReportHTML.page(engine: CheckEngine.shared, settings: AppSettings.shared)
+                .write(toFile: args[h + 1], atomically: true, encoding: .utf8)
+        }
         exit(Int32(a.level.rawValue))
     }
     dispatchMain()

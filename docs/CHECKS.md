@@ -13,7 +13,18 @@ scripts/build-app.sh --install   # also copies it to /Applications and starts it
 swift run HopperSafe --check --all            # one-shot report in the terminal
 swift run HopperSafe --update-remote <url>    # download + verify a remote manifest
 swift run HopperSafe --check --remote         # run the downloaded remote set
+swift run HopperSafe --check --html out.html  # also write the report page as HTML
+open build/HopperSafe.app --args --show-report  # start with the report window open
 ```
+
+## Menu and report window
+
+- The menu shows the score, the time of the last check, and the **top 3 risk signals**. The score line, each risk line and
+  **Show All Checks…** open the report window.
+- The report window is a web view. It lists every check, including ones that are switched off, with what was found,
+  what the check means (`description`), how to lower it (`advice`, shown for flagged checks only), points, weight and run time.
+  It updates while checks run and has **Check Again** and **Settings…** buttons. **Check Now** in the menu opens it too.
+- Automatic checks that cross the warning threshold still show a popup with the top risks. The popup's **Show Details…** button opens the report window.
 
 `--check` exits with 0 (low), 1 (medium) or 2 (high).
 
@@ -74,7 +85,9 @@ Settings → Check scripts → Source: **Remote manifest**. Enter an `https://` 
   "checks": [
     { "id": "timezone", "name": "Time zone", "weight": 25,
       "script": "timezone.sh",
-      "sha256": "<shasum -a 256 timezone.sh>" }
+      "sha256": "<shasum -a 256 timezone.sh>",
+      "description": "What the check looks at (shown in the report)",
+      "advice": "How to lower this signal (shown when flagged)" }
   ]
 }
 ```

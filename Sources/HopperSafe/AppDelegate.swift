@@ -8,7 +8,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private var triggers: TriggerManager!
     private var settingsWindow: NSWindow?
+    private let report = ReportWindowController()
     private var alertShowing = false
+    /// How many risk signals the menu lists before "Show All Checks…".
+    private let menuTopRisks = 3
 
     private let d = UserDefaults.standard
     private var lastAlertedLevel: RiskLevel? {
@@ -25,10 +28,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateStatusItem()
 
         engine.onAssessment = { [weak self] a in self?.handle(a) }
+        report.onRunCheck = { [weak self] in self?.runCheck(.manual) }
+        report.onOpenSettings = { [weak self] in self?.openSettings() }
         triggers = TriggerManager { [weak self] t in self?.runCheck(t) }
         triggers.start()
 
         if settings.onLaunch { triggers.schedule(.launch, after: 3) }
+        if CommandLine.arguments.contains("--show-report") { report.show() }
     }
 
     // MARK: - Running
@@ -42,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func handle(_ a: Assessment) {
         updateStatusItem()
-        if a.trigger == .manual { showReport(a, warning: a.level >= settings.alertThreshold); return }
+        if a.trigger == .manual { return }   // the report window shows manual results live
 
         guard a.level >= settings.alertThreshold else {
             lastAlertedLevel = nil          // back to safe: next rise warns again
@@ -54,45 +60,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settings.alertPolicy == .everyRun || worse || jumped {
             lastAlertedLevel = a.level
             lastAlertedScore = a.score
-            showReport(a, warning: true)
+            showWarning(a)
         }
     }
 
     // MARK: - Popup
 
-    private func showReport(_ a: Assessment, warning: Bool) {
+    private func showWarning(_ a: Assessment) {
         guard !alertShowing else { return }
         alertShowing = true
         defer { alertShowing = false }
 
+        let top = a.hits.prefix(menuTopRisks).map { "⚠︎  \($0.name): \($0.detail)" }.joined(separator: "\n")
+        let more = a.hits.count > menuTopRisks ? "\n…and \(a.hits.count - menuTopRisks) more" : ""
         let alert = NSAlert()
-        alert.alertStyle = a.level == .high ? .critical : (warning ? .warning : .informational)
-        if warning {
-            alert.messageText = "\(a.level.label) environment — \(a.score)/100"
-            alert.informativeText = """
-            This Mac shows signals that AI services (Claude, ChatGPT, …) may treat as an unsupported \
-            region or a relayed connection. Using them from this environment may get the account flagged.
+        alert.alertStyle = a.level == .high ? .critical : .warning
+        alert.messageText = "\(a.level.label) environment — \(a.score)/100"
+        alert.informativeText = """
+        This Mac shows signals that AI services (Claude, ChatGPT, …) may treat as an unsupported \
+        region or a relayed connection. Using them from this environment may get the account flagged.
 
-            \(a.report(includeAll: false))
+        \(top)\(more)
 
-            Checked \(a.date.formatted(date: .omitted, time: .shortened)) · trigger: \(a.trigger.label)
-            """
-        } else {
-            alert.messageText = "\(a.level.label) — \(a.score)/100"
-            alert.informativeText = a.report(includeAll: true)
-        }
+        Checked \(a.date.formatted(date: .omitted, time: .shortened)) · trigger: \(a.trigger.label)
+        """
+        alert.addButton(withTitle: "Show Details…")
         alert.addButton(withTitle: "OK")
-        if warning { alert.addButton(withTitle: "Snooze 4 Hours") }
-        alert.addButton(withTitle: "Settings…")
+        alert.addButton(withTitle: "Snooze 4 Hours")
 
         NSApp.activate(ignoringOtherApps: true)
         alert.window.level = .floating
-        let response = alert.runModal()
-        switch response {
-        case .alertSecondButtonReturn where warning:
-            settings.snoozedUntil = Date().addingTimeInterval(4 * 3600)
-        case .alertSecondButtonReturn, .alertThirdButtonReturn:
-            openSettings()
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: report.show()
+        case .alertThirdButtonReturn: settings.snoozedUntil = Date().addingTimeInterval(4 * 3600)
         default: break
         }
     }
@@ -128,24 +128,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
 
         if let a = engine.latest {
-            menu.addItem(disabled("\(a.level.label) — \(a.score)/100", bold: true))
+            let header = action("\(a.level.label) — \(a.score)/100", #selector(showReportWindow))
+            header.attributedTitle = NSAttributedString(string: header.title, attributes: [.font: NSFont.boldSystemFont(ofSize: 13)])
+            header.toolTip = "Show all checks and what they mean"
+            menu.addItem(header)
             menu.addItem(disabled("Last check \(a.date.formatted(date: .abbreviated, time: .shortened)) · \(a.trigger.label)"))
             if settings.isSnoozed, let until = settings.snoozedUntil {
                 menu.addItem(disabled("Warnings snoozed until \(until.formatted(date: .omitted, time: .shortened))"))
             }
             menu.addItem(.separator())
-            for r in a.results.sorted(by: { $0.contribution > $1.contribution }) {
-                let text: String
-                if let e = r.error { text = "\(r.name): \(e)" }
-                else { text = "\(r.name) +\(Int(r.contribution.rounded())): \(r.detail)" }
-                let item = disabled(String(text.prefix(90)))
-                let sym = r.error != nil ? "questionmark.circle" : (r.isHit ? "exclamationmark.triangle.fill" : "checkmark.circle")
-                item.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil)
-                item.toolTip = r.error ?? r.detail
+
+            let hits = a.hits
+            if hits.isEmpty {
+                let item = disabled("No risk signals found")
+                item.image = NSImage(systemSymbolName: "checkmark.circle", accessibilityDescription: nil)
                 menu.addItem(item)
             }
+            for r in hits.prefix(menuTopRisks) {
+                let item = action(String("\(r.name) +\(Int(r.contribution.rounded())): \(r.detail)".prefix(80)),
+                                  #selector(showReportWindow))
+                item.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
+                item.toolTip = r.detail
+                menu.addItem(item)
+            }
+            let extra = hits.count > menuTopRisks ? " (\(hits.count - menuTopRisks) more risks)" : ""
+            menu.addItem(action("Show All Checks…\(extra)", #selector(showReportWindow)))
         } else {
             menu.addItem(disabled("Not checked yet"))
+            menu.addItem(action("Show All Checks…", #selector(showReportWindow)))
         }
         if let err = engine.lastError { menu.addItem(disabled("⚠︎ \(err)")) }
         menu.addItem(.separator())
@@ -193,6 +203,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return item
     }
 
+    private func action(_ title: String, _ sel: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
     private func toggle(_ title: String, _ on: Bool, _ sel: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: sel, keyEquivalent: "")
         item.target = self
@@ -202,7 +218,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Actions
 
-    @objc private func checkNow() { runCheck(.manual) }
+    @objc private func checkNow() { report.show(); runCheck(.manual) }
+    @objc private func showReportWindow() { report.show() }
     @objc private func toggleNetwork() { settings.onNetworkChange.toggle() }
     @objc private func toggleWake() { settings.onWake.toggle() }
     @objc private func toggleUnlock() { settings.onUnlock.toggle() }
@@ -215,7 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task { @MainActor in
             do {
                 try await engine.updateRemote()
-                runCheck(.manual)
+                checkNow()
             } catch {
                 let alert = NSAlert(error: error)
                 NSApp.activate(ignoringOtherApps: true)

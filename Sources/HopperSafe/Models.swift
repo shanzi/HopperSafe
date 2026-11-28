@@ -17,6 +17,8 @@ struct CheckDefinition: Codable, Identifiable, Hashable {
     /// Required for remote checks; verified on download and again before every run.
     var sha256: String?
     var description: String?
+    /// What to change to lower this signal (shown in the report window).
+    var advice: String?
     var enabledByDefault: Bool?
     /// True when the script makes network requests (shown in Settings).
     var network: Bool?

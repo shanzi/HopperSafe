@@ -7,70 +7,80 @@
       "name": "System time zone",
       "weight": 25,
       "script": "timezone.sh",
-      "description": "Mainland China time zones (Asia/Shanghai, Urumqi, ...) or a UTC+8 offset."
+      "description": "Mainland China time zones (Asia/Shanghai, Urumqi, ...) or a UTC+8 offset.",
+      "advice": "Set System Settings → General → Date & Time to the zone you actually work from (outside mainland China)."
     },
     {
       "id": "language",
       "name": "Preferred languages",
       "weight": 20,
       "script": "language.sh",
-      "description": "Simplified Chinese at or near the top of the system language list, or a zh_CN shell locale."
+      "description": "Simplified Chinese at or near the top of the system language list, or a zh_CN shell locale.",
+      "advice": "Move Simplified Chinese below your main language in System Settings → General → Language & Region, and avoid exporting LANG=zh_CN in shell rc files."
     },
     {
       "id": "region",
       "name": "System region",
       "weight": 10,
       "script": "region.sh",
-      "description": "macOS region set to China (AppleLocale *_CN)."
+      "description": "macOS region set to China (AppleLocale *_CN).",
+      "advice": "Change Region in System Settings → General → Language & Region away from China mainland."
     },
     {
       "id": "input_methods",
       "name": "Chinese input methods",
       "weight": 10,
       "script": "input_methods.sh",
-      "description": "Enabled Pinyin/Wubi or third-party Chinese IMEs (Sogou, WeType, Baidu, iFlytek)."
+      "description": "Enabled Pinyin/Wubi or third-party Chinese IMEs (Sogou, WeType, Baidu, iFlytek).",
+      "advice": "Disable Chinese input sources you don't need in System Settings → Keyboard → Input Sources."
     },
     {
       "id": "base_url",
       "name": "Claude API endpoint",
       "weight": 15,
       "script": "base_url.sh",
-      "description": "ANTHROPIC_BASE_URL pointing at a non-Anthropic relay (hostname only, keys are never read)."
+      "description": "ANTHROPIC_BASE_URL pointing at a non-Anthropic relay (hostname only, keys are never read).",
+      "advice": "Unset ANTHROPIC_BASE_URL (env, ~/.claude/settings.json, shell rc files) to use the official api.anthropic.com endpoint."
     },
     {
       "id": "proxy",
       "name": "Proxy configuration",
       "weight": 5,
       "script": "proxy.sh",
-      "description": "System/shell/git proxies and common proxy clients (Clash, V2Ray, Surge, ...)."
+      "description": "System/shell/git proxies and common proxy clients (Clash, V2Ray, Surge, ...).",
+      "advice": "Turn off system/shell/git proxies and quit proxy clients when they are not needed."
     },
     {
       "id": "dns",
       "name": "DNS resolvers",
       "weight": 5,
       "script": "dns.sh",
-      "description": "China public DNS resolvers (114, AliDNS, DNSPod, Baidu, ...) or fake-IP DNS."
+      "description": "China public DNS resolvers (114, AliDNS, DNSPod, Baidu, ...) or fake-IP DNS.",
+      "advice": "Use your network's default resolver or a non-China public DNS in System Settings → Network → Details → DNS."
     },
     {
       "id": "registries",
       "name": "Package mirrors",
       "weight": 5,
       "script": "registries.sh",
-      "description": "npm/pip/conda/Homebrew/Go/Cargo configured to China mirrors."
+      "description": "npm/pip/conda/Homebrew/Go/Cargo configured to China mirrors.",
+      "advice": "Point npm/pip/Homebrew/Go/Cargo back to their default registries."
     },
     {
       "id": "fonts",
       "name": "Chinese fonts",
       "weight": 3,
       "script": "fonts.sh",
-      "description": "User-installed Simplified Chinese fonts (YaHei, SimSun, Source Han, ...)."
+      "description": "User-installed Simplified Chinese fonts (YaHei, SimSun, Source Han, ...).",
+      "advice": "Remove extra Simplified Chinese font packs from ~/Library/Fonts if you don't need them."
     },
     {
       "id": "apps",
       "name": "China-market apps",
       "weight": 2,
       "script": "apps.sh",
-      "description": "Installed apps such as WeChat, QQ, DingTalk, Feishu. Weak signal."
+      "description": "Installed apps such as WeChat, QQ, DingTalk, Feishu. Weak signal.",
+      "advice": "Weak signal only; no action usually needed."
     },
     {
       "id": "ip_geo",
@@ -80,7 +90,8 @@
       "description": "Looks up your public IP at ipinfo.io (sends a network request). China/HK exit or datacenter ASN.",
       "enabledByDefault": false,
       "network": true,
-      "timeout": 10
+      "timeout": 10,
+      "advice": "Connect from a network whose public IP is in a supported region and not a hosting/datacenter range."
     }
   ]
 }
