@@ -232,7 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let (status, color): (String, NSColor) = {
                 guard on, let r else { return (on ? "" : "Off", .tertiaryLabelColor) }
                 if r.error != nil { return ("Error", .systemRed) }
-                return r.isHit ? ("⚠︎", .systemOrange) : ("OK", .secondaryLabelColor)
+                return r.isHit ? ("⚠︎", .systemOrange) : ("○", .systemGreen)
             }()
             let mi = toggle(c.name, on, #selector(toggleCheck(_:)))
             let title = NSMutableAttributedString(string: c.name, attributes: [.font: font, .paragraphStyle: para])

@@ -28,7 +28,7 @@ HopperSafe
                                       Next Check: Today at 17:20     (when periodic checks are on)
 11 Checks · 7 Passed · 4 Risks
 Detection Rules  ▸                    ✓ Preferred Languages      ⚠︎
-                                      ✓ System Time Zone         OK   (sorted by score; click to turn on/off)
+                                      ✓ System Time Zone         ○    (sorted by score; click to turn on/off)
                                       Refresh and Check Now…
                                       Version 3 (Bundled)
                                       Last Updated: Today at 16:31
