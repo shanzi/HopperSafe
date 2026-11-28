@@ -19,14 +19,29 @@ open build/HopperSafe.app --args --show-report  # start with the report window o
 
 ## Menu and report window
 
-- The **Checks** submenu lists every check in the active set with its weight and last result. Click a check to turn it on or off.
-  It also has **Check for Updates** and shows the active version.
-- The menu shows the score, the time of the last check, and the **top 3 risk signals**. The score line, each risk line and
-  **Show All Checks…** open the report window.
-- The report window is a web view. It lists every check, including ones that are switched off, with what was found,
+```
+HopperSafe
+● Risk: Low (18/100)  ▸               Check Now                          ⌘R
+                                      Show Report
+                                      Last Checked: Today at 16:50 (Network Change)
+                                      Next Check: Today at 17:20     (when periodic checks are on)
+11 Checks · 7 Passed · 4 Risks
+Detection Rules  ▸                    ✓ Preferred Languages      ⚠︎
+                                      ✓ System Time Zone         OK   (sorted by score; click to turn on/off)
+                                      Refresh and Check Now
+                                      Version 3 (Bundled)
+                                      Last Updated: Today at 16:31
+Automatic Checks ▸
+Settings…                        ⌘,
+Quit HopperSafe                  ⌘Q
+```
+
+- The Detection Rules submenu is built from the active manifest. Hover a check to see its description and what was found.
+- The report window is a web view. It lists every check, including ones that are off, with what was found,
   what the check means (`description`), how to lower it (`advice`, shown for flagged checks only), points, weight and run time.
-  It updates while checks run and has **Check Again** and **Settings…** buttons. **Check Now** in the menu opens it too.
-- Automatic checks that cross the warning threshold still show a popup with the top risks. The popup's **Show Details…** button opens the report window.
+  It updates while checks run and has **Check Again** and **Settings…** buttons. **Check Now** opens it too.
+- Automatic checks that cross the warning threshold show a popup with the top risks. Its **Show Details…** button opens the report window.
+- `HopperSafe --dump-menu` prints the menu as text (for debugging).
 
 `--check` exits with 0 (low), 1 (medium) or 2 (high).
 
@@ -76,15 +91,15 @@ error=why it failed    # optional; the check is then left out of the score
 The default timeout is 8 s and can be changed per check with `timeout`. `PATH` includes Homebrew,
 and `HOPPERSAFE=1` is set.
 
-## Updating the checks
+## Updating the detection rules
 
 The check scripts in this repo (`checks/`) are the single source. The app ships with a copy and updates
 itself from GitHub:
 
 - Update URL (default): `https://raw.githubusercontent.com/shanzi/HopperSafe/main/checks/manifest.json`.
-  You can change it in Settings → Check updates.
-- **Fetch latest checks:** before every check, once a day (the default), once a week, once a month, or only when asked
-  (Settings, **Checks ▸ Check for Updates**, or `--update`).
+  You can change it in Settings → Detection rules.
+- **Fetch latest rules:** before every check, once a day (the default), once a week, once a month, or only when asked
+  (Settings → Detection rules, **Detection Rules ▸ Refresh and Check Now** in the menu, which also re-runs the checks, or `--update`).
 - If the remote manifest has a higher `version` than the active set, its scripts are downloaded into
   `~/Library/Application Support/HopperSafe/checks`. Scripts whose sha256 has not changed are reused, not downloaded again.
   The whole set is replaced in one step. When a newer app ships with a higher bundled version, the bundled set wins.

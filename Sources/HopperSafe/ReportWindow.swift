@@ -166,9 +166,9 @@ enum ReportHTML {
 
     private static func setInfo(_ engine: CheckEngine) -> String {
         guard let l = engine.loaded else { return "" }
-        var text = "Check set: \(esc(l.manifest.name ?? "Checks")) · version \(l.manifest.version) · \(l.origin.label)"
+        var text = "Detection rules: \(esc(l.manifest.name ?? "Checks")) · version \(l.manifest.version) · \(l.origin.label)"
         if let last = CheckStore.lastUpdateCheck {
-            text += " · last update check \(last.formatted(date: .abbreviated, time: .shortened))"
+            text += " · last updated \(last.formatted(date: .abbreviated, time: .shortened))"
         }
         if let status = engine.updateStatus { text += " · \(esc(status))" }
         return "<p class=\"small\">\(text)</p>"

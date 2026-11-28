@@ -20,6 +20,12 @@ final class TriggerManager {
 
     init(fire: @escaping (Trigger) -> Void) { self.fire = fire }
 
+    /// When the periodic timer fires next, if periodic checks are on.
+    var nextScheduledCheck: Date? {
+        guard let timer, timer.isValid else { return nil }
+        return timer.fireDate
+    }
+
     func start() {
         reconfigure()
         cancellable = settings.objectWillChange.sink { [weak self] in

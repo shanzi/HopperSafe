@@ -126,104 +126,151 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-
-        if let a = engine.latest {
-            let header = action("\(a.level.label) — \(a.score)/100", #selector(showReportWindow))
-            header.attributedTitle = NSAttributedString(string: header.title, attributes: [.font: NSFont.boldSystemFont(ofSize: 13)])
-            header.toolTip = "Show all checks and what they mean"
-            menu.addItem(header)
-            menu.addItem(disabled("Last check \(a.date.formatted(date: .abbreviated, time: .shortened)) · \(a.trigger.label)"))
-            if settings.isSnoozed, let until = settings.snoozedUntil {
-                menu.addItem(disabled("Warnings snoozed until \(until.formatted(date: .omitted, time: .shortened))"))
-            }
-            menu.addItem(.separator())
-
-            let hits = a.hits
-            if hits.isEmpty {
-                let item = disabled("No risk signals found")
-                item.image = NSImage(systemSymbolName: "checkmark.circle", accessibilityDescription: nil)
-                menu.addItem(item)
-            }
-            for r in hits.prefix(menuTopRisks) {
-                let item = action(String("\(r.name) +\(Int(r.contribution.rounded())): \(r.detail)".prefix(80)),
-                                  #selector(showReportWindow))
-                item.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
-                item.toolTip = r.detail
-                menu.addItem(item)
-            }
-            let extra = hits.count > menuTopRisks ? " (\(hits.count - menuTopRisks) more risks)" : ""
-            menu.addItem(action("Show All Checks…\(extra)", #selector(showReportWindow)))
-        } else {
-            menu.addItem(disabled("Not checked yet"))
-            menu.addItem(action("Show All Checks…", #selector(showReportWindow)))
+        menu.addItem(disabled("HopperSafe", bold: true))
+        menu.addItem(riskMenuItem())
+        if let a = engine.latest { menu.addItem(disabled(resultSummary(a))) }
+        if settings.isSnoozed, let until = settings.snoozedUntil {
+            menu.addItem(disabled("Warnings Snoozed Until \(until.formatted(date: .omitted, time: .shortened))"))
         }
         if let err = engine.lastError { menu.addItem(disabled("⚠︎ \(err)")) }
         menu.addItem(.separator())
 
-        let run = NSMenuItem(title: engine.isRunning ? "Checking…" : "Check Now",
-                             action: engine.isRunning ? nil : #selector(checkNow), keyEquivalent: "r")
-        run.target = self
-        menu.addItem(run)
+        menu.addItem(rulesMenuItem())
 
         let auto = NSMenuItem(title: "Automatic Checks", action: nil, keyEquivalent: "")
         let sub = NSMenu()
-        sub.addItem(toggle("When network changes", settings.onNetworkChange, #selector(toggleNetwork)))
-        sub.addItem(toggle("On wake from sleep", settings.onWake, #selector(toggleWake)))
-        sub.addItem(toggle("On screen unlock", settings.onUnlock, #selector(toggleUnlock)))
-        sub.addItem(toggle("On launch", settings.onLaunch, #selector(toggleLaunch)))
-        sub.addItem(toggle("Launch at login", settings.launchAtLogin, #selector(toggleLogin)))
+        sub.addItem(toggle("When Network Changes", settings.onNetworkChange, #selector(toggleNetwork)))
+        sub.addItem(toggle("On Wake from Sleep", settings.onWake, #selector(toggleWake)))
+        sub.addItem(toggle("On Screen Unlock", settings.onUnlock, #selector(toggleUnlock)))
+        sub.addItem(toggle("On Launch", settings.onLaunch, #selector(toggleLaunch)))
+        sub.addItem(toggle("Launch at Login", settings.launchAtLogin, #selector(toggleLogin)))
         sub.addItem(.separator())
-        sub.addItem(toggle("Every \(settings.intervalMinutes) minutes", settings.periodic, #selector(togglePeriodic)))
+        sub.addItem(toggle("Every \(settings.intervalMinutes) Minutes", settings.periodic, #selector(togglePeriodic)))
         auto.submenu = sub
         menu.addItem(auto)
-        menu.addItem(checksMenuItem())
 
         if settings.isSnoozed {
-            let item = NSMenuItem(title: "Resume Warnings", action: #selector(unsnooze), keyEquivalent: "")
-            item.target = self
-            menu.addItem(item)
+            menu.addItem(action("Resume Warnings", #selector(unsnooze)))
         }
         let prefs = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         prefs.target = self
+        if #available(macOS 27.0, *) { prefs.preferredImageVisibility = .hidden }   // no automatic gear icon
         menu.addItem(prefs)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit HopperSafe", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
-    /// "Checks" submenu built from the active manifest: toggle each check, see its last result.
-    private func checksMenuItem() -> NSMenuItem {
-        let item = NSMenuItem(title: "Checks", action: nil, keyEquivalent: "")
+    /// "● Risk: Low (18/100)" with a submenu: Check Now, Show Report, last check time and next scheduled check.
+    private func riskMenuItem() -> NSMenuItem {
+        let a = engine.latest
+        let item = NSMenuItem(title: a.map { "Risk: \($0.level.name) (\($0.score)/100)" } ?? "Risk: Not Checked Yet",
+                              action: nil, keyEquivalent: "")
+        if let a { item.image = levelDot(a.level) }
         let sub = NSMenu()
+        let run = NSMenuItem(title: engine.isRunning ? "Checking…" : "Check Now",
+                             action: engine.isRunning ? nil : #selector(checkNow), keyEquivalent: "r")
+        run.target = self
+        sub.addItem(run)
+        sub.addItem(action("Show Report", #selector(showReportWindow)))
+        sub.addItem(.separator())
+        sub.addItem(disabled(a.map { "Last Checked: \(relative($0.date)) (\($0.trigger.title))" } ?? "Last Checked: Never"))
+        if let next = triggers?.nextScheduledCheck {
+            sub.addItem(disabled("Next Check: \(relative(next))"))
+        }
+        item.submenu = sub
+        return item
+    }
+
+    /// "11 Checks · 7 Passed · 4 Risks" (plus errors, if any).
+    private func resultSummary(_ a: Assessment) -> String {
+        let risks = a.results.filter(\.isHit).count
+        let errors = a.results.filter { $0.error != nil }.count
+        let passed = a.results.count - risks - errors
+        var parts = ["\(a.results.count) \(a.results.count == 1 ? "Check" : "Checks")",
+                     "\(passed) Passed",
+                     "\(risks) \(risks == 1 ? "Risk" : "Risks")"]
+        if errors > 0 { parts.append("\(errors) \(errors == 1 ? "Error" : "Errors")") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// "Detection Rules" submenu: every rule (toggle) ordered by score with its status right-aligned,
+    /// then Refresh and Check Now, the active version and the last update time.
+    private func rulesMenuItem() -> NSMenuItem {
         let checks = engine.loaded?.manifest.checks ?? []
         let results = Dictionary((engine.latest?.results ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let enabledCount = checks.filter { settings.isEnabled($0) }.count
-        sub.addItem(disabled("\(enabledCount) of \(checks.count) checks enabled"))
-        for c in checks {
+        let item = NSMenuItem(title: "Detection Rules", action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+
+        // Highest contribution first; then passed checks by weight; errors; checks that are off.
+        func rank(_ c: CheckDefinition) -> (Int, Double, Double) {
+            guard settings.isEnabled(c) else { return (3, 0, c.weight) }
+            guard let r = results[c.id] else { return (2, 0, c.weight) }
+            if r.error != nil { return (2, 0, c.weight) }
+            return (r.isHit ? 0 : 1, r.contribution, c.weight)
+        }
+        let ordered = checks.sorted { a, b in
+            let (x, y) = (rank(a), rank(b))
+            if x.0 != y.0 { return x.0 < y.0 }
+            if x.1 != y.1 { return x.1 > y.1 }
+            return x.2 > y.2
+        }
+
+        let font = NSFont.menuFont(ofSize: 0)
+        let nameWidth = checks.map { ($0.name as NSString).size(withAttributes: [.font: font]).width }.max() ?? 120
+        let para = NSMutableParagraphStyle()
+        para.tabStops = [NSTextTab(textAlignment: .right, location: ceil(nameWidth) + 64)]
+
+        for c in ordered {
             let on = settings.isEnabled(c)
-            var title = "\(c.name)  ·  \(Int(c.weight))"
-            if on, let r = results[c.id] {
-                title += r.error != nil ? "  ·  error" : (r.isHit ? "  ·  +\(Int(r.contribution.rounded()))" : "  ·  OK")
+            let r = results[c.id]
+            let (status, color): (String, NSColor) = {
+                guard on, let r else { return (on ? "" : "Off", .tertiaryLabelColor) }
+                if r.error != nil { return ("Error", .systemRed) }
+                return r.isHit ? ("⚠︎", .systemOrange) : ("OK", .secondaryLabelColor)
+            }()
+            let mi = toggle(c.name, on, #selector(toggleCheck(_:)))
+            let title = NSMutableAttributedString(string: c.name, attributes: [.font: font, .paragraphStyle: para])
+            if !status.isEmpty {
+                title.append(NSAttributedString(string: "\t" + status, attributes: [
+                    .font: font, .foregroundColor: color, .paragraphStyle: para,
+                ]))
             }
-            let mi = toggle(title, on, #selector(toggleCheck(_:)))
+            mi.attributedTitle = title
             mi.representedObject = c.id
-            mi.toolTip = [c.description, results[c.id].map { "Last result: " + ($0.error ?? $0.detail) }]
+            mi.toolTip = [c.description, r.map { "Found: " + ($0.error ?? $0.detail) }]
                 .compactMap { $0 }.joined(separator: "\n")
-            if on, let r = results[c.id], r.isHit {
-                mi.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "risk")
-            }
             sub.addItem(mi)
         }
+
         sub.addItem(.separator())
-        let update = action(engine.isUpdating ? "Checking for Updates…" : "Check for Updates",
-                            #selector(updateChecks))
+        let update = action(engine.isUpdating ? "Refreshing…" : "Refresh and Check Now", #selector(updateChecks))
         if engine.isUpdating { update.action = nil }
         sub.addItem(update)
         if let l = engine.loaded {
-            sub.addItem(disabled("Version \(l.manifest.version) · \(l.origin.label)"))
+            sub.addItem(disabled("Version \(l.manifest.version) (\(l.origin == .bundled ? "Bundled" : "Downloaded"))"))
         }
+        let last = CheckStore.lastUpdateCheck.map { relative($0) } ?? "Never"
+        sub.addItem(disabled("Last Updated: \(last)"))
         if let status = engine.updateStatus { sub.addItem(disabled(status)) }
         item.submenu = sub
         return item
+    }
+
+    private func levelDot(_ level: RiskLevel) -> NSImage? {
+        let color: NSColor = [.systemGreen, .systemOrange, .systemRed][level.rawValue]
+        let img = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: level.name)?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .regular).applying(.init(paletteColors: [color])))
+        img?.isTemplate = false
+        return img
+    }
+
+    /// "Today at 15:01", "Yesterday at 9:30", or "Nov 26 at 9:30".
+    private func relative(_ date: Date) -> String {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return "Today at \(time)" }
+        if cal.isDateInYesterday(date) { return "Yesterday at \(time)" }
+        return "\(date.formatted(.dateTime.month(.abbreviated).day())) at \(time)"
     }
 
     private func disabled(_ title: String, bold: Bool = false) -> NSMenuItem {
@@ -266,12 +313,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.setEnabled(check, !settings.isEnabled(check))
     }
 
+    /// Fetch the latest detection rules, then run a check with whatever rules are active
+    /// (the new ones, or the current ones if the refresh failed or nothing changed).
     @objc private func updateChecks() {
         Task { @MainActor in
-            do {
-                if case .updated = try await engine.updateChecks() { checkNow() }
-            } catch {
-                let alert = NSAlert(error: error)
+            var failure: Error?
+            do { try await engine.updateChecks() } catch { failure = error }
+            checkNow()
+            if let failure {
+                let alert = NSAlert(error: failure)
+                alert.informativeText = "The check ran with the current rules (version \(engine.loaded?.manifest.version ?? 0))."
                 NSApp.activate(ignoringOtherApps: true)
                 alert.runModal()
             }

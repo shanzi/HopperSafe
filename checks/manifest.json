@@ -1,10 +1,10 @@
 {
-  "version": 2,
-  "name": "HopperSafe built-in checks",
+  "version": 3,
+  "name": "HopperSafe Built-in Checks",
   "checks": [
     {
       "id": "timezone",
-      "name": "System time zone",
+      "name": "System Time Zone",
       "weight": 25,
       "script": "timezone.sh",
       "description": "Mainland China time zones (Asia/Shanghai, Urumqi, ...) or a UTC+8 offset.",
@@ -13,7 +13,7 @@
     },
     {
       "id": "language",
-      "name": "Preferred languages",
+      "name": "Preferred Languages",
       "weight": 20,
       "script": "language.sh",
       "description": "Simplified Chinese at or near the top of the system language list, or a zh_CN shell locale.",
@@ -22,7 +22,7 @@
     },
     {
       "id": "region",
-      "name": "System region",
+      "name": "System Region",
       "weight": 10,
       "script": "region.sh",
       "description": "macOS region set to China (AppleLocale *_CN).",
@@ -31,7 +31,7 @@
     },
     {
       "id": "input_methods",
-      "name": "Chinese input methods",
+      "name": "Chinese Input Methods",
       "weight": 10,
       "script": "input_methods.sh",
       "description": "Enabled Pinyin/Wubi or third-party Chinese IMEs (Sogou, WeType, Baidu, iFlytek).",
@@ -40,7 +40,7 @@
     },
     {
       "id": "base_url",
-      "name": "Claude API endpoint",
+      "name": "Claude API Endpoint",
       "weight": 15,
       "script": "base_url.sh",
       "description": "ANTHROPIC_BASE_URL pointing at a non-Anthropic relay (hostname only, keys are never read).",
@@ -49,7 +49,7 @@
     },
     {
       "id": "proxy",
-      "name": "Proxy configuration",
+      "name": "Proxy Configuration",
       "weight": 5,
       "script": "proxy.sh",
       "description": "System/shell/git proxies and common proxy clients (Clash, V2Ray, Surge, ...).",
@@ -58,7 +58,7 @@
     },
     {
       "id": "dns",
-      "name": "DNS resolvers",
+      "name": "DNS Resolvers",
       "weight": 5,
       "script": "dns.sh",
       "description": "China public DNS resolvers (114, AliDNS, DNSPod, Baidu, ...) or fake-IP DNS.",
@@ -67,7 +67,7 @@
     },
     {
       "id": "registries",
-      "name": "Package mirrors",
+      "name": "Package Mirrors",
       "weight": 5,
       "script": "registries.sh",
       "description": "npm/pip/conda/Homebrew/Go/Cargo configured to China mirrors.",
@@ -76,7 +76,7 @@
     },
     {
       "id": "fonts",
-      "name": "Chinese fonts",
+      "name": "Chinese Fonts",
       "weight": 3,
       "script": "fonts.sh",
       "description": "User-installed Simplified Chinese fonts (YaHei, SimSun, Source Han, ...).",
@@ -85,7 +85,7 @@
     },
     {
       "id": "apps",
-      "name": "China-market apps",
+      "name": "China-Market Apps",
       "weight": 2,
       "script": "apps.sh",
       "description": "Installed apps such as WeChat, QQ, DingTalk, Feishu. Weak signal.",
@@ -94,7 +94,7 @@
     },
     {
       "id": "ip_geo",
-      "name": "Public IP location",
+      "name": "Public IP Location",
       "weight": 20,
       "script": "ip_geo.sh",
       "description": "Looks up your public IP at ipinfo.io (one HTTPS request per check). China/HK exit, datacenter/VPN ASN, or IP time zone ≠ system time zone.",

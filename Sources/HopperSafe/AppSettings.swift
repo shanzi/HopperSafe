@@ -6,7 +6,7 @@ enum AlertPolicy: String, CaseIterable {
     var label: String { self == .onWorsen ? "When risk appears or gets worse" : "After every automatic check" }
 }
 
-/// How often to look for a newer check set at the update URL.
+/// How often to look for newer detection rules (the check manifest + scripts) at the update URL.
 enum UpdatePolicy: String, CaseIterable {
     case everyCheck, daily, weekly, monthly, manual
 

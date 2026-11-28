@@ -31,14 +31,14 @@ struct SettingsView: View {
                 Toggle("Show score in the menu bar", isOn: $settings.showScoreInMenuBar)
             }
 
-            Section("Check updates") {
-                Picker("Fetch latest checks", selection: $settings.updatePolicy) {
+            Section("Detection rules") {
+                Picker("Fetch latest rules", selection: $settings.updatePolicy) {
                     ForEach(UpdatePolicy.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 TextField("Update URL", text: $settings.updateURL)
                     .font(.system(.caption, design: .monospaced))
                 HStack {
-                    Button("Check for Updates Now") { update() }
+                    Button("Update Rules Now") { update() }
                         .disabled(engine.isUpdating || settings.updateURL.isEmpty)
                     if settings.updateURL != CheckStore.defaultUpdateURL {
                         Button("Use Default URL") { settings.updateURL = CheckStore.defaultUpdateURL }
@@ -49,17 +49,17 @@ struct SettingsView: View {
                     Text(status).font(.caption).foregroundStyle(.secondary)
                 }
                 if let l = engine.loaded {
-                    LabeledContent("Active checks") {
+                    LabeledContent("Active rules") {
                         Text("\(l.manifest.name ?? "Checks") · version \(l.manifest.version) · \(l.origin.label)")
                     }
                 }
                 if let last = CheckStore.lastUpdateCheck {
-                    LabeledContent("Last update check") { Text(last.formatted(date: .abbreviated, time: .shortened)) }
+                    LabeledContent("Last updated") { Text(last.formatted(date: .abbreviated, time: .shortened)) }
                 }
                 if let err = engine.lastError {
                     Text(err).font(.caption).foregroundStyle(.orange)
                 }
-                Text("Updates are downloaded from the URL above; each script's sha256 from the manifest is verified on download and before every run. Scripts run with your user's permissions.")
+                Text("Rules are downloaded from the URL above; each script's sha256 from the manifest is verified on download and before every run. Scripts run with your user's permissions.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Show Scripts in Finder") {
                     if let dir = engine.loaded?.directory {

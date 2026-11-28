@@ -22,6 +22,28 @@ if let i = args.firstIndex(of: "--update") {
     dispatchMain()
 }
 
+if args.contains("--dump-menu") {          // debug: print the status menu as text
+    MainActor.assumeIsolated {
+        func dump(_ menu: NSMenu, _ indent: String) {
+            for item in menu.items {
+                if item.isSeparatorItem { print(indent + "────────"); continue }
+                let title = (item.attributedTitle?.string ?? item.title).replacingOccurrences(of: "\t", with: "  →  ")
+                let mark = item.state == .on ? "✓ " : "  "
+                let key = item.keyEquivalent.isEmpty ? "" : "   ⌘" + item.keyEquivalent.uppercased()
+                let off = item.isEnabled && (item.action != nil || item.hasSubmenu) ? "" : "   (disabled)"
+                print(indent + mark + title + (item.hasSubmenu ? "  ▸" : "") + key + off)
+                if let sub = item.submenu { dump(sub, indent + "      ") }
+            }
+        }
+        let delegate = AppDelegate()
+        delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+        let menu = NSMenu()
+        delegate.menuNeedsUpdate(menu)
+        dump(menu, "")
+    }
+    exit(0)
+}
+
 if args.contains("--check") {
     Task { @MainActor in
         let result = await CheckEngine.shared.run(trigger: .manual)

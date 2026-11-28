@@ -53,6 +53,9 @@ enum RiskLevel: Int, Codable, Comparable, CaseIterable, Hashable {
 
     static func < (a: RiskLevel, b: RiskLevel) -> Bool { a.rawValue < b.rawValue }
 
+    /// "Low" / "Medium" / "High", for "Risk: Low (21/100)".
+    var name: String { ["Low", "Medium", "High"][rawValue] }
+
     var label: String {
         switch self {
         case .low: "Low risk"
@@ -73,6 +76,18 @@ enum Trigger: String, Codable {
         case .wake: "wake from sleep"
         case .unlock: "screen unlock"
         case .timer: "scheduled"
+        }
+    }
+
+    /// Title Case form for menu items.
+    var title: String {
+        switch self {
+        case .manual: "Manual"
+        case .launch: "At Launch"
+        case .network: "Network Change"
+        case .wake: "Wake from Sleep"
+        case .unlock: "Screen Unlock"
+        case .timer: "Scheduled"
         }
     }
 }
