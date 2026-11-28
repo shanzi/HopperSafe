@@ -153,6 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settings.isSnoozed {
             menu.addItem(action("Resume Warnings", #selector(unsnooze)))
         }
+        menu.addItem(.separator())
         let prefs = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         prefs.target = self
         if #available(macOS 27.0, *) { prefs.preferredImageVisibility = .hidden }   // no automatic gear icon
