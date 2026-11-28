@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var settingsWindow: NSWindow?
     private let report = ReportWindowController()
     private var alertShowing = false
+    private var checkingUpdates = false
     /// How many risk signals the menu lists before "Show All Checks…".
     private let menuTopRisks = 3
 
@@ -156,22 +157,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         prefs.target = self
         if #available(macOS 27.0, *) { prefs.preferredImageVisibility = .hidden }   // no automatic gear icon
         menu.addItem(prefs)
+        let updates = action(checkingUpdates ? "Checking for Updates…" : "Check for Updates…", #selector(checkForUpdates))
+        if checkingUpdates { updates.action = nil }
+        if #available(macOS 27.0, *) { updates.preferredImageVisibility = .hidden }
+        menu.addItem(updates)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit HopperSafe", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
-    /// "● Risk: Low (18/100)" with a submenu: Check Now, Show Report, last check time and next scheduled check.
+    /// "● Risk: Low (18/100)" with a submenu: Check Now…, Show Report…, last check time and next scheduled check.
     private func riskMenuItem() -> NSMenuItem {
         let a = engine.latest
         let item = NSMenuItem(title: a.map { "Risk: \($0.level.name) (\($0.score)/100)" } ?? "Risk: Not Checked Yet",
                               action: nil, keyEquivalent: "")
         if let a { item.image = levelDot(a.level) }
         let sub = NSMenu()
-        let run = NSMenuItem(title: engine.isRunning ? "Checking…" : "Check Now",
+        let run = NSMenuItem(title: engine.isRunning ? "Checking…" : "Check Now…",
                              action: engine.isRunning ? nil : #selector(checkNow), keyEquivalent: "r")
         run.target = self
         sub.addItem(run)
-        sub.addItem(action("Show Report", #selector(showReportWindow)))
+        sub.addItem(action("Show Report…", #selector(showReportWindow)))
         sub.addItem(.separator())
         sub.addItem(disabled(a.map { "Last Checked: \(relative($0.date)) (\($0.trigger.title))" } ?? "Last Checked: Never"))
         if let next = triggers?.nextScheduledCheck {
@@ -194,7 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// "Detection Rules" submenu: every rule (toggle) ordered by score with its status right-aligned,
-    /// then Refresh and Check Now, the active version and the last update time.
+    /// then Refresh and Check Now…, the active version and the last update time.
     private func rulesMenuItem() -> NSMenuItem {
         let checks = engine.loaded?.manifest.checks ?? []
         let results = Dictionary((engine.latest?.results ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -243,7 +248,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         sub.addItem(.separator())
-        let update = action(engine.isUpdating ? "Refreshing…" : "Refresh and Check Now", #selector(updateChecks))
+        let update = action(engine.isUpdating ? "Refreshing…" : "Refresh and Check Now…", #selector(updateChecks))
         if engine.isUpdating { update.action = nil }
         sub.addItem(update)
         if let l = engine.loaded {
@@ -326,6 +331,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 NSApp.activate(ignoringOtherApps: true)
                 alert.runModal()
             }
+        }
+    }
+
+    /// Compares the app version with the latest GitHub release and the active detection rules with
+    /// the manifest at the update URL, then offers to open the release page and/or refresh the rules.
+    @objc private func checkForUpdates() {
+        checkingUpdates = true
+        Task { @MainActor in
+            defer { checkingUpdates = false }
+            let status = await UpdateStatus.fetch(updateURL: settings.updateURL,
+                                                  localRules: engine.loaded?.manifest.version ?? 0)
+            let releaseURL = status.releaseURL
+            let rulesNewer = status.rulesNewer
+            let lines = status.lines
+
+            let alert = NSAlert()
+            alert.messageText = (releaseURL != nil || rulesNewer) ? "Updates Available" : "You’re Up to Date"
+            alert.informativeText = lines.joined(separator: "\n\n")
+            var actions: [() -> Void] = []
+            if let releaseURL {
+                alert.addButton(withTitle: "Download…")
+                actions.append { NSWorkspace.shared.open(releaseURL) }
+            }
+            if rulesNewer {
+                alert.addButton(withTitle: "Refresh Rules and Check")
+                actions.append { self.updateChecks() }
+            }
+            alert.addButton(withTitle: actions.isEmpty ? "OK" : "Later")
+            NSApp.activate(ignoringOtherApps: true)
+            let index = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            if index >= 0 && index < actions.count { actions[index]() }
         }
     }
 

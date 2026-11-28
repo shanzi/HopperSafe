@@ -3,6 +3,7 @@ import AppKit
 // CLI:
 //   HopperSafe --check [--all] [--html out.html]   run once, print a report, exit 0 low / 1 medium / 2 high
 //   HopperSafe --update [manifest-url]             fetch the latest checks (default: saved update URL)
+//   HopperSafe --check-updates                     compare app + rules versions with GitHub
 // Without arguments it starts the menu bar app.
 let args = CommandLine.arguments
 
@@ -18,6 +19,17 @@ if let i = args.firstIndex(of: "--update") {
             FileHandle.standardError.write(Data("Update failed: \(error.localizedDescription)\n".utf8))
             exit(3)
         }
+    }
+    dispatchMain()
+}
+
+if args.contains("--check-updates") {      // same check as the "Check for Updates…" menu item
+    Task { @MainActor in
+        let s = await UpdateStatus.fetch(updateURL: AppSettings.shared.updateURL,
+                                         localRules: CheckEngine.shared.loaded?.manifest.version ?? 0)
+        print(s.lines.joined(separator: "\n"))
+        if let url = s.releaseURL { print("Release: \(url)") }
+        exit(s.hasUpdates ? 1 : 0)
     }
     dispatchMain()
 }

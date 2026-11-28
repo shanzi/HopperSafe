@@ -12,6 +12,7 @@ scripts/build-app.sh             # -> build/HopperSafe.app (ad-hoc signed)
 scripts/build-app.sh --install   # also copies it to /Applications and starts it
 swift run HopperSafe --check --all            # one-shot report in the terminal
 swift run HopperSafe --update [manifest-url]  # fetch the latest checks now
+swift run HopperSafe --check-updates          # compare app + rules versions with GitHub
 python3 scripts/update-manifest.py            # refresh sha256 + bump version after editing a check
 swift run HopperSafe --check --html out.html  # also write the report page as HTML
 open build/HopperSafe.app --args --show-report  # start with the report window open
@@ -21,18 +22,19 @@ open build/HopperSafe.app --args --show-report  # start with the report window o
 
 ```
 HopperSafe
-● Risk: Low (18/100)  ▸               Check Now                          ⌘R
-                                      Show Report
+● Risk: Low (18/100)  ▸               Check Now…                         ⌘R
+                                      Show Report…
                                       Last Checked: Today at 16:50 (Network Change)
                                       Next Check: Today at 17:20     (when periodic checks are on)
 11 Checks · 7 Passed · 4 Risks
 Detection Rules  ▸                    ✓ Preferred Languages      ⚠︎
                                       ✓ System Time Zone         OK   (sorted by score; click to turn on/off)
-                                      Refresh and Check Now
+                                      Refresh and Check Now…
                                       Version 3 (Bundled)
                                       Last Updated: Today at 16:31
 Automatic Checks ▸
 Settings…                        ⌘,
+Check for Updates…
 Quit HopperSafe                  ⌘Q
 ```
 
@@ -99,7 +101,7 @@ itself from GitHub:
 - Update URL (default): `https://raw.githubusercontent.com/shanzi/HopperSafe/main/checks/manifest.json`.
   You can change it in Settings → Detection rules.
 - **Fetch latest rules:** before every check, once a day (the default), once a week, once a month, or only when asked
-  (Settings → Detection rules, **Detection Rules ▸ Refresh and Check Now** in the menu, which also re-runs the checks, or `--update`).
+  (Settings → Detection rules, **Detection Rules ▸ Refresh and Check Now…** in the menu, which also re-runs the checks, or `--update`).
 - If the remote manifest has a higher `version` than the active set, its scripts are downloaded into
   `~/Library/Application Support/HopperSafe/checks`. Scripts whose sha256 has not changed are reused, not downloaded again.
   The whole set is replaced in one step. When a newer app ships with a higher bundled version, the bundled set wins.
@@ -127,3 +129,26 @@ Manifest entry example:
   "description": "What the check looks at (shown in the report and Settings)",
   "advice": "How to lower this signal (shown when flagged)" }
 ```
+
+## App releases
+
+**Check for Updates…** (under Settings… in the menu) compares:
+
+- the app's `CFBundleShortVersionString` with the latest **GitHub Release**
+  (`api.github.com/repos/shanzi/HopperSafe/releases/latest`; drafts and pre-releases are ignored). If a newer one exists,
+  **Download…** opens the release page.
+- the active detection rules version with the manifest at the update URL. If it's newer, **Refresh Rules and Check**
+  downloads the rules and runs a check.
+
+Releases are used instead of plain tags because they carry the zipped app and release notes.
+
+To publish a version (from a clean, pushed `main`):
+
+```sh
+scripts/release.sh 0.2.0                 # or: scripts/release.sh 0.2.0 --notes "What changed"
+```
+
+The script sets the version in `Resources/Info.plist`, builds and zips the app, commits "Release v0.2.0", pushes,
+and runs `gh release create v0.2.0` with the zip attached. The app is ad-hoc signed and not notarized, so on another Mac
+the first launch needs **Open Anyway** in System Settings → Privacy & Security.
+
