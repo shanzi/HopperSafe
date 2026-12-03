@@ -45,6 +45,6 @@ If step 6 or 7 fails, the draft stays unpublished. Check it on GitHub, then publ
 ## If a bad release gets out anyway
 
 - An update that doesn't start is rolled back on each Mac automatically.
-- One that starts but misbehaves: users can choose **Check for Updates… → Revert to X…** (the previous version is kept
-  in `~/Library/Application Support/HopperSafe/Previous`).
-- Publish a fixed, higher version. Don't reuse version numbers: apps only install versions newer than their own.
+- One that starts but misbehaves can't be undone from the app (reverting is deliberately not offered).
+  Publish a fixed, higher version; apps see it on their next check and show **Install Version X** in the menu.
+  Don't reuse version numbers: apps only install versions newer than their own.

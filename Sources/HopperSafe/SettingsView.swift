@@ -19,8 +19,8 @@ struct SettingsView: View {
                     ForEach([5, 15, 30, 60, 120, 240], id: \.self) { Text("Every \($0) minutes").tag($0) }
                 }
                 .disabled(!settings.periodic)
-                Toggle("Look for a new HopperSafe release with each check", isOn: $settings.checkReleaseBeforeCheck)
-                Text("Asks GitHub for the latest release when a check runs. If there's a newer version, HopperSafe offers to install it (at most once a day per version). Nothing is shown if the lookup fails.")
+                Toggle("Automatically check for app updates", isOn: $settings.checkReleaseBeforeCheck)
+                Text("Before each check, HopperSafe asks GitHub for the latest release in the background (the check doesn't wait for it). A newer version appears in the menu as Install Version X; nothing is shown if the lookup fails.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

@@ -13,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var alertShowing = false
     private var checkingUpdates = false
     private var installingUpdate = false
+    /// A newer release found by the last lookup (automatic or Check for Updates…).
+    private var availableRelease: ReleaseInfo?
     /// How many risk signals the menu lists before "Show All Checks…".
     private let menuTopRisks = 3
 
@@ -86,26 +88,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func runCheck(_ trigger: Trigger) {
         Task { @MainActor in
-            // Look up the latest app release as the check starts; any failure is ignored. A new version
-            // is offered after the check, so its dialog doesn't stack with a risk warning.
-            let releaseLookup: Task<UpdateStatus, Never>? =
-                settings.checkReleaseBeforeCheck && !simulating ? Task { await UpdateStatus.fetch() } : nil
+            if settings.checkReleaseBeforeCheck && !simulating { lookUpRelease() }   // background, never waited on
             await engine.run(trigger: trigger)
             updateStatusItem()
-            if let status = await releaseLookup?.value { offerUpdateIfNew(status) }
         }
     }
 
-    /// Offers a release found by the automatic lookup, at most once a day per version.
-    private func offerUpdateIfNew(_ status: UpdateStatus) {
-        guard !status.failed, let r = status.release, !installingUpdate, !checkingUpdates, !alertShowing else { return }
-        if d.string(forKey: "lastOfferedUpdate") == r.version,
-           let at = d.object(forKey: "lastOfferedUpdateAt") as? Date, Date().timeIntervalSince(at) < 86_400 { return }
-        d.set(r.version, forKey: "lastOfferedUpdate")
-        d.set(Date(), forKey: "lastOfferedUpdateAt")
-        alertShowing = true
-        defer { alertShowing = false }
-        presentUpdateAlert(status)
+    /// Background release lookup: a newer version shows up as "Install Version X" in the menu.
+    /// Failures leave the menu as it was and show nothing.
+    private func lookUpRelease() {
+        Task { @MainActor in await lookUpReleaseNow() }
+    }
+
+    func lookUpReleaseNow() async {
+        let status = await UpdateStatus.fetch()
+        guard !status.failed else { return }
+        availableRelease = status.release
     }
 
     private func handle(_ a: Assessment) {
@@ -255,8 +253,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sub.addItem(toggle("Launch at Login", settings.launchAtLogin, #selector(toggleLogin)))
         sub.addItem(.separator())
         sub.addItem(toggle("Every \(settings.intervalMinutes) Minutes", settings.periodic, #selector(togglePeriodic)))
-        sub.addItem(.separator())
-        sub.addItem(toggle("Look for App Updates with Each Check", settings.checkReleaseBeforeCheck, #selector(toggleReleaseCheck)))
         auto.submenu = sub
         menu.addItem(auto)
         menu.addItem(blockingMenuItem())
@@ -274,6 +270,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if checkingUpdates || installingUpdate { updates.action = nil }
         if #available(macOS 27.0, *) { updates.preferredImageVisibility = .hidden }
         menu.addItem(updates)
+        if let r = availableRelease, AppUpdates.isNewer(r.version, than: AppUpdates.currentVersion) {
+            let install = action(installingUpdate ? "Installing Version \(r.version)…" : "Install Version \(r.version)",
+                                 #selector(installAvailableUpdate))
+            install.toolTip = r.isInstallable
+                ? "Downloads, verifies and installs HopperSafe \(r.version), then relaunches."
+                : "Opens the release page to download HopperSafe \(r.version)."
+            if installingUpdate { install.action = nil }
+            if #available(macOS 27.0, *) { install.preferredImageVisibility = .hidden }
+            menu.addItem(install)
+        }
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit HopperSafe", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
@@ -482,7 +488,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleLaunch() { settings.onLaunch.toggle() }
     @objc private func toggleLogin() { settings.launchAtLogin.toggle() }
     @objc private func togglePeriodic() { settings.periodic.toggle() }
-    @objc private func toggleReleaseCheck() { settings.checkReleaseBeforeCheck.toggle() }
+    @objc private func installAvailableUpdate() {
+        guard let r = availableRelease else { return }
+        if r.isInstallable { installUpdate(r) } else { NSWorkspace.shared.open(r.url) }
+    }
     @objc private func unsnooze() { settings.snoozedUntil = nil }
     @objc private func toggleOfferBlocking() { settings.offerBlocking.toggle() }
     @objc private func blockAll() { performBlock() }
@@ -544,17 +553,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Checks GitHub for a newer release and offers to install it (verified, with automatic rollback;
-    /// see AppUpdater) or, when up to date, to revert to the version kept from the last update.
+    /// see AppUpdater).
     @objc private func checkForUpdates() {
         checkingUpdates = true
         Task { @MainActor in
             let status = await UpdateStatus.fetch()
             checkingUpdates = false
+            if !status.failed { availableRelease = status.release }
             presentUpdateAlert(status)
         }
     }
 
-    /// "Update Available" (install, release notes, later) or "You're Up to Date" (with revert, if possible).
+    /// "Update Available" (install, release notes, later), "You're Up to Date", or the lookup error.
     private func presentUpdateAlert(_ status: UpdateStatus) {
         let alert = NSAlert()
         alert.informativeText = status.message
@@ -580,10 +590,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             alert.messageText = "You’re Up to Date"
             alert.addButton(withTitle: "OK")
             actions.append {}
-            if let prev = AppUpdater.previousVersion, prev != AppUpdates.currentVersion {
-                alert.addButton(withTitle: "Revert to \(prev)…")
-                actions.append { [weak self] in self?.confirmRevert(prev) }
-            }
         }
         NSApp.activate(ignoringOtherApps: true)
         let index = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
@@ -601,17 +607,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 showError("Couldn’t Install HopperSafe \(release.version)", error)
             }
         }
-    }
-
-    private func confirmRevert(_ version: String) {
-        let alert = NSAlert()
-        alert.messageText = "Revert to HopperSafe \(version)?"
-        alert.informativeText = "HopperSafe \(AppUpdates.currentVersion) will be replaced by the copy of \(version) kept from the last update, and the app will relaunch."
-        alert.addButton(withTitle: "Revert and Relaunch")
-        alert.addButton(withTitle: "Cancel")
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        do { try AppUpdater.revertToPrevious() } catch { showError("Couldn’t Revert", error) }
     }
 
     @objc func openSettings() {

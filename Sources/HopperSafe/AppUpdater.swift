@@ -22,24 +22,14 @@ enum UpdateError: LocalizedError {
 ///    newer, so an old signed zip can't be replayed as a downgrade) and a valid code signature.
 /// 3. The new app's own `--self-test` must pass (rules load, every script hash matches, blocklist is
 ///    valid, update key is present) before anything is replaced.
-/// 4. The current app is copied to Application Support/HopperSafe/Previous for a manual revert.
-/// 5. A helper swaps the bundles after this app quits and waits for the new version to report a
+/// 4. A helper swaps the bundles after this app quits and waits for the new version to report a
 ///    successful launch. If it doesn't within 30 seconds, the helper restores the old app and reopens it.
 @MainActor
 enum AppUpdater {
     static let maxDownloadBytes = 60 * 1024 * 1024
 
-    static var backupURL: URL {
-        CheckStore.appSupport.appendingPathComponent("Previous", isDirectory: true)
-            .appendingPathComponent("HopperSafe.app", isDirectory: true)
-    }
     /// The new app writes its version here once it has started properly.
     static var launchMarker: URL { CheckStore.appSupport.appendingPathComponent("launched-version") }
-
-    /// Version of the backup kept from the last update, if any.
-    static var previousVersion: String? {
-        Bundle(url: backupURL)?.infoDictionary?["CFBundleShortVersionString"] as? String
-    }
 
     /// Called by every launch of the app: tells a waiting update helper that this version started.
     static func markLaunched() {
@@ -87,27 +77,9 @@ enum AppUpdater {
         // 3. The new app checks itself.
         try run(newApp.appendingPathComponent("Contents/MacOS/HopperSafe").path, ["--self-test"], timeout: 30)
 
-        // 4. Keep the current app for a manual revert.
-        try backUpCurrent(current)
-
-        // 5. Swap after quitting; roll back if the new version doesn't start.
+        // 4. Swap after quitting; roll back if the new version doesn't start.
         try startSwapHelper(current: current, replacement: newApp, version: version, staging: staging)
         handedOver = true
-    }
-
-    /// Puts the backup from the last update back in place (same helper, same launch check).
-    static func revertToPrevious() throws {
-        let current = Bundle.main.bundleURL
-        guard current.pathExtension == "app", let version = previousVersion else {
-            throw UpdateError.install("There is no previous version to revert to.")
-        }
-        let staging = CheckStore.appSupport.appendingPathComponent("Revert-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        let copy = staging.appendingPathComponent("HopperSafe.app", isDirectory: true)
-        try run("/usr/bin/ditto", [backupURL.path, copy.path])
-        try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", copy.path])
-        try startSwapHelper(current: current, replacement: copy, version: version, staging: staging)
-        NSApp.terminate(nil)
     }
 
     // MARK: - Checks
@@ -157,16 +129,6 @@ enum AppUpdater {
         }
         guard data.count <= maxDownloadBytes else { throw UpdateError.install("The download is unexpectedly large.") }
         return data
-    }
-
-    private static func backUpCurrent(_ current: URL) throws {
-        let fm = FileManager.default
-        let dir = backupURL.deletingLastPathComponent()
-        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        let tmp = dir.appendingPathComponent("HopperSafe-\(UUID().uuidString).app")
-        try run("/usr/bin/ditto", [current.path, tmp.path])
-        if fm.fileExists(atPath: backupURL.path) { try fm.removeItem(at: backupURL) }
-        try fm.moveItem(at: tmp, to: backupURL)
     }
 
     /// Writes the swap script into `staging` and starts it detached, so it outlives this process.

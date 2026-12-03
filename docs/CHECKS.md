@@ -40,6 +40,7 @@ AI Service Blocker ▸                 ✓ Anthropic (Claude)       Blocked   (c
                                       ✓ Offer to Block When at Risk
 Settings…                        ⌘,
 Check for Updates…
+Install Version 0.3.1            (only when a newer release was found)
 Quit HopperSafe                  ⌘Q
 ```
 
@@ -175,15 +176,16 @@ For a newer, signed release it offers **Install and Relaunch**:
 2. Unpacks it and checks the bundle id, that its version equals the release's and is newer than the running one
    (no downgrade by replaying an old signed zip), and its code signature (`codesign --verify --deep --strict`).
 3. Runs the new app's `--self-test` (rules load, every script and blocklist hash matches, blocklist valid, update key present).
-4. Copies the current app to `~/Library/Application Support/HopperSafe/Previous/` and quits.
-5. A helper swaps the bundles and opens the new version. If it doesn't report a successful launch within 30 seconds,
+4. Quits, and a helper swaps the bundles and opens the new version. If it doesn't report a successful launch within 30 seconds,
    the helper restores the old app and reopens it with an "Update Rolled Back" notice (log: `.../HopperSafe/update.log`).
 
-**Look for App Updates with Each Check** (Automatic Checks submenu and Settings, on by default) asks GitHub for the
-latest release whenever a check runs. A newer version is offered with the same dialog after the check finishes,
-at most once a day per version. If the lookup fails (offline, GitHub down, rate limit), nothing is shown.
+**Automatically check for app updates** (Settings → Automatic checks, on by default): before each check, HopperSafe
+asks GitHub for the latest release in the background; the check never waits for it. A newer version adds
+**Install Version X** below Check for Updates… in the menu (it verifies, installs and relaunches as above). If the
+lookup fails (offline, GitHub down, rate limit), nothing is shown and the menu stays as it was.
 
-When you're up to date, the same dialog offers **Revert to X…** to go back to the version kept from the last update.
+There is no way to go back to an older version from the app: only newer, signed releases install. A version that
+doesn't start is rolled back automatically during the update; anything else is fixed by releasing a newer version.
 Releases without a `.sig` (0.2.0 and earlier) can only be downloaded from the release page.
 
 Releasing is described in [RELEASING.md](RELEASING.md).

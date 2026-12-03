@@ -32,7 +32,7 @@ final class AppSettings: ObservableObject {
     /// Offer to block the selected AI services when a warning shows, and to unblock once the risk is gone.
     @Published var offerBlocking: Bool { didSet { d.set(offerBlocking, forKey: "offerBlocking") } }
 
-    /// Look for a newer app release on GitHub whenever a check runs (failures are ignored).
+    /// Look for a newer app release on GitHub in the background whenever a check runs (failures are ignored).
     @Published var checkReleaseBeforeCheck: Bool { didSet { d.set(checkReleaseBeforeCheck, forKey: "checkReleaseBeforeCheck") } }
 
     @Published var snoozedUntil: Date? { didSet { d.set(snoozedUntil, forKey: "snoozedUntil") } }

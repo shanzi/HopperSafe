@@ -66,8 +66,8 @@ if let i = args.firstIndex(of: "--block-plan") {
     exit(0)
 }
 
-if args.contains("--dump-menu") {          // debug: print the status menu as text
-    MainActor.assumeIsolated {
+if args.contains("--dump-menu") {          // debug: print the status menu as text (after the release lookup)
+    Task { @MainActor in
         func dump(_ menu: NSMenu, _ indent: String) {
             for item in menu.items {
                 if item.isSeparatorItem { print(indent + "────────"); continue }
@@ -81,11 +81,13 @@ if args.contains("--dump-menu") {          // debug: print the status menu as te
         }
         let delegate = AppDelegate()
         delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+        if AppSettings.shared.checkReleaseBeforeCheck { await delegate.lookUpReleaseNow() }
         let menu = NSMenu()
         delegate.menuNeedsUpdate(menu)
         dump(menu, "")
+        exit(0)
     }
-    exit(0)
+    dispatchMain()
 }
 
 if args.contains("--check") {

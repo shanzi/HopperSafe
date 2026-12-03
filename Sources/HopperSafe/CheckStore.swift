@@ -52,10 +52,10 @@ struct CheckStore {
     /// so nothing from the network lingers on disk.
     static func removeLegacyDownloads() {
         let fm = FileManager.default
-        for name in ["checks"] {
+        for name in ["checks", "Previous"] {      // downloaded rules; app backups from 0.3.0 (revert removed)
             let url = appSupport.appendingPathComponent(name, isDirectory: true)
             if fm.fileExists(atPath: url.path) { try? fm.removeItem(at: url) }
         }
-        for key in ["updateURL", "updatePolicy", "lastUpdateCheck"] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in ["updateURL", "updatePolicy", "lastUpdateCheck", "lastOfferedUpdate", "lastOfferedUpdateAt"] { UserDefaults.standard.removeObject(forKey: key) }
     }
 }
