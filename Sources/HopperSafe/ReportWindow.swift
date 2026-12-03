@@ -170,11 +170,7 @@ enum ReportHTML {
 
     private static func setInfo(_ engine: CheckEngine) -> String {
         guard let l = engine.loaded else { return "" }
-        var text = "Detection rules: \(esc(l.manifest.name ?? "Checks")) · version \(l.manifest.version) · \(l.origin.label)"
-        if let last = CheckStore.lastUpdateCheck {
-            text += " · last updated \(last.formatted(date: .abbreviated, time: .shortened))"
-        }
-        if let status = engine.updateStatus { text += " · \(esc(status))" }
+        let text = "Detection rules: \(esc(l.manifest.name ?? "Checks")) · version \(l.manifest.version) · bundled with HopperSafe \(esc(AppUpdates.currentVersion))"
         return "<p class=\"small\">\(text)</p>"
     }
 

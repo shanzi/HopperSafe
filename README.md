@@ -4,8 +4,8 @@
 > environment (China time zone/locale/IME, relayed `ANTHROPIC_BASE_URL`, proxies, China DNS/mirrors, …), scores
 > them 0–100 and warns with a popup. Checks run automatically on network change, wake, login, and every 30 min.
 > When risky, it can offer to block AI services (Claude, ChatGPT/Codex, Gemini, …) Mac-wide via `/etc/hosts` and pf.
-> Checks are shell scripts in `checks/`; the app updates them from this repo on GitHub. Build: `scripts/build-app.sh`. Details, scoring and the check-script protocol: [docs/CHECKS.md](docs/CHECKS.md).
-> Layout: `Sources/HopperSafe/` (Swift, AppKit + SwiftUI), `checks/` (bundled scripts + `manifest.json`).
+> Checks are shell scripts in `rules/`, bundled into the app (never downloaded on their own); the app updates as a whole, with signed and verified releases. Build: `scripts/build-app.sh`. Details, scoring and the check-script protocol: [docs/CHECKS.md](docs/CHECKS.md).
+> Layout: `Sources/HopperSafe/` (Swift, AppKit + SwiftUI), `rules/` (bundled scripts, `manifest.json`, `blocklist.json`).
 
 Notes on controlling which apps can run, and where they can connect, on macOS.
 Goal: block certain apps from the network (or from running) under certain conditions,

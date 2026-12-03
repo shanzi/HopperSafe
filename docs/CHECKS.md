@@ -11,8 +11,8 @@ The approach follows claudeflag.com: everything runs locally and only reads sett
 scripts/build-app.sh             # -> build/HopperSafe.app (ad-hoc signed)
 scripts/build-app.sh --install   # also copies it to /Applications and starts it
 swift run HopperSafe --check --all            # one-shot report in the terminal
-swift run HopperSafe --update [manifest-url]  # fetch the latest checks now (a given URL is used once, not saved)
-swift run HopperSafe --check-updates          # compare app + rules versions with GitHub
+swift run HopperSafe --check-updates          # compare the app version with the latest GitHub release
+build/HopperSafe.app/Contents/MacOS/HopperSafe --self-test   # verify a built bundle (rules, hashes, blocklist, key)
 python3 scripts/update-manifest.py            # refresh sha256 + bump version after editing a check
 swift run HopperSafe --check --html out.html  # also write the report page as HTML
 open build/HopperSafe.app --args --show-report  # start with the report window open
@@ -30,9 +30,7 @@ HopperSafe
 Blocking 2 Services · 39 Domains · 3 IP Ranges     (or "No AI Services Blocked")
 Detection Rules  ▸                    ✓ Preferred Languages      ⚠︎
                                       ✓ System Time Zone         ○    (sorted by score; click to turn on/off)
-                                      Refresh and Check Now…
-                                      Version 4 (Bundled)
-                                      Last Updated: Today at 16:31
+                                      Rules Version 5 (Bundled with the App)
 Automatic Checks ▸
 AI Service Blocker ▸                 ✓ Anthropic (Claude)       Blocked   (checked = included in Block All…)
                                       ✓ OpenAI (ChatGPT, Codex)  Blocked
@@ -63,8 +61,8 @@ Quit HopperSafe                  ⌘Q
 When the environment looks risky, HopperSafe can stop this Mac from reaching AI services at all, so a
 stray request from an unsupported region never reaches the account. It is a Mac-wide switch, not a per-app rule.
 
-- **Services** come from `checks/blocklist.json` (Anthropic, OpenAI, Google Gemini, xAI, GitHub Copilot, Cursor,
-  Perplexity). It ships with the detection rules, is listed in `manifest.json` with a sha256 and updates with them.
+- **Services** come from `rules/blocklist.json` (Anthropic, OpenAI, Google Gemini, xAI, GitHub Copilot, Cursor,
+  Perplexity). It ships inside the app with the detection rules and is listed in `manifest.json` with a sha256.
   Anthropic, OpenAI and Gemini are checked by default.
 - **Block All…** blocks every checked service. It asks for an administrator password (system prompt) and then:
   - adds `0.0.0.0` / `::` entries for each domain to `/etc/hosts` between `# BEGIN HopperSafe` and `# END HopperSafe`
@@ -133,30 +131,26 @@ error=why it failed    # optional; the check is then left out of the score
 The default timeout is 8 s and can be changed per check with `timeout`. `PATH` includes Homebrew,
 and `HOPPERSAFE=1` is set.
 
-## Updating the detection rules
+## Detection rules ship with the app
 
-The check scripts in this repo (`checks/`) are the single source. The app ships with a copy and updates
-itself from GitHub:
+The check scripts, `manifest.json` and `blocklist.json` in [`rules/`](../rules) are copied into the app bundle
+(`Contents/Resources/rules`) at build time. **The app never downloads or runs rules from the network.** Rules change
+only when the whole app is updated, together with the code that runs them, so a compromised repo, CDN or update URL
+can't inject a script on its own. The sha256 of every script is still checked before each run.
 
-- Update URL (default): `https://raw.githubusercontent.com/shanzi/HopperSafe/main/checks/manifest.json`.
-  You can change it in Settings → Detection rules.
-- **Fetch latest rules:** before every check, once a day (the default), once a week, once a month, or only when asked
-  (Settings → Detection rules, **Detection Rules ▸ Refresh and Check Now…** in the menu, which also re-runs the checks, or `--update`).
-- If the remote manifest has a higher `version` than the active set, its scripts are downloaded into
-  `~/Library/Application Support/HopperSafe/checks`. Scripts whose sha256 has not changed are reused, not downloaded again.
-  The whole set is replaced in one step. When a newer app ships with a higher bundled version, the bundled set wins.
-- Every script must have a `sha256` in the manifest. It is checked on download and again before each run.
-  This catches corrupted or swapped files, but it doesn't prove who published them: the hashes come from the
-  same place as the scripts. Only point the update URL at a repo you trust.
-- The Settings list, the Checks submenu and the report page are built from the active manifest. Added, removed or
-  reworded checks show up after an update with no app change. New checks are on unless they set `"enabledByDefault": false`.
+- The Detection Rules submenu, Settings and the report page are built from the bundled manifest.
+  New checks are on unless they set `"enabledByDefault": false`.
+- Versions 0.1.x and 0.2.0 downloaded rules from `checks/manifest.json` on GitHub. That file is now frozen at rules
+  version 5 (which they already have), so they report "up to date" and never fetch another script.
+  Newer versions delete any rules those versions downloaded into `~/Library/Application Support/HopperSafe/checks`.
+  Do not edit `checks/`.
 
-### Publishing a change
+### Changing a check
 
-1. Edit or add a script in `checks/` and its entry in `checks/manifest.json` (`id`, `name`, `weight`, `script`,
+1. Edit or add a script in `rules/` and its entry in `rules/manifest.json` (`id`, `name`, `weight`, `script`,
    `description`, `advice`, and optionally `network`, `timeout`, `enabledByDefault`).
-2. `python3 scripts/update-manifest.py` refreshes the sha256 hashes and bumps `version`.
-3. Commit and push to `main`. Apps pick it up on their next update check (GitHub's raw CDN can lag a few minutes).
+2. `python3 scripts/update-manifest.py` refreshes the sha256 hashes (scripts and blocklist) and bumps `version`.
+3. Commit, then ship it in the next app release.
 
 `scripts/build-app.sh` refuses to build if the hashes in the manifest are stale.
 
@@ -170,25 +164,22 @@ Manifest entry example:
   "advice": "How to lower this signal (shown when flagged)" }
 ```
 
-## App releases
+## App updates and releases
 
-**Check for Updates…** (under Settings… in the menu) compares:
+**Check for Updates…** compares the app version with the latest **GitHub Release**
+(`api.github.com/repos/shanzi/HopperSafe/releases/latest`; drafts and pre-releases are ignored).
+For a newer, signed release it offers **Install and Relaunch**:
 
-- the app's `CFBundleShortVersionString` with the latest **GitHub Release**
-  (`api.github.com/repos/shanzi/HopperSafe/releases/latest`; drafts and pre-releases are ignored). If a newer one exists,
-  **Download…** opens the release page.
-- the active detection rules version with the manifest at the update URL. If it's newer, **Refresh Rules and Check**
-  downloads the rules and runs a check.
+1. Downloads `HopperSafe-X.zip` and `HopperSafe-X.zip.sig` and checks the **Ed25519 signature** against the public key
+   built into the app (`Sources/HopperSafe/UpdateKey.swift`). A corrupted or tampered zip is rejected before unpacking.
+2. Unpacks it and checks the bundle id, that its version equals the release's and is newer than the running one
+   (no downgrade by replaying an old signed zip), and its code signature (`codesign --verify --deep --strict`).
+3. Runs the new app's `--self-test` (rules load, every script and blocklist hash matches, blocklist valid, update key present).
+4. Copies the current app to `~/Library/Application Support/HopperSafe/Previous/` and quits.
+5. A helper swaps the bundles and opens the new version. If it doesn't report a successful launch within 30 seconds,
+   the helper restores the old app and reopens it with an "Update Rolled Back" notice (log: `.../HopperSafe/update.log`).
 
-Releases are used instead of plain tags because they carry the zipped app and release notes.
+When you're up to date, the same dialog offers **Revert to X…** to go back to the version kept from the last update.
+Releases without a `.sig` (0.2.0 and earlier) can only be downloaded from the release page.
 
-To publish a version (from a clean, pushed `main`):
-
-```sh
-scripts/release.sh 0.2.0                 # or: scripts/release.sh 0.2.0 --notes "What changed"
-```
-
-The script sets the version in `Resources/Info.plist`, builds and zips the app, commits "Release v0.2.0", pushes,
-and runs `gh release create v0.2.0` with the zip attached. The app is ad-hoc signed and not notarized, so on another Mac
-the first launch needs **Open Anyway** in System Settings → Privacy & Security.
-
+Releasing is described in [RELEASING.md](RELEASING.md).

@@ -2,8 +2,7 @@ import AppKit
 import Foundation
 
 /// One AI service that can be blocked: hostnames for /etc/hosts and, only where the service owns
-/// them outright, IP ranges for pf. Shipped as `blocklist.json` next to the check manifest and
-/// updated with the detection rules.
+/// them outright, IP ranges for pf. Shipped as `blocklist.json` with the bundled detection rules.
 struct BlockService: Codable, Identifiable, Hashable {
     var id: String
     var name: String
@@ -98,18 +97,10 @@ final class Blocker: ObservableObject {
         reload()
     }
 
-    /// Loads blocklist.json from the active rules directory, falling back to the bundled one
-    /// (a downloaded rule set from before blocklists existed has none).
-    func reload(rulesDirectory: URL? = nil) {
-        let dirs = [rulesDirectory ?? CheckEngine.shared.loaded?.directory, CheckStore.bundledDirectory].compactMap { $0 }
-        blocklist = nil
-        for dir in dirs {
-            if let data = try? Data(contentsOf: dir.appendingPathComponent("blocklist.json")),
-               let list = try? JSONDecoder().decode(Blocklist.self, from: data) {
-                blocklist = list
-                break
-            }
-        }
+    /// Loads blocklist.json from the bundled rules.
+    func reload() {
+        let file = CheckStore.bundledDirectory.appendingPathComponent("blocklist.json")
+        blocklist = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Blocklist.self, from: $0) }
         refreshState()
     }
 

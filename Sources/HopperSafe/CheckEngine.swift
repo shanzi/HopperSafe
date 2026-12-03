@@ -1,6 +1,6 @@
 import Foundation
 
-/// Loads the active manifest, runs the enabled checks in parallel and scores them.
+/// Loads the bundled rules, runs the enabled checks in parallel and scores them.
 @MainActor
 final class CheckEngine: ObservableObject {
     static let shared = CheckEngine()
@@ -9,9 +9,6 @@ final class CheckEngine: ObservableObject {
     @Published private(set) var isRunning = false
     @Published private(set) var loaded: LoadedManifest?
     @Published private(set) var lastError: String?
-    @Published private(set) var isUpdating = false
-    /// Outcome of the last update check, for Settings and the report.
-    @Published private(set) var updateStatus: String?
 
     var onAssessment: ((Assessment) -> Void)?
 
@@ -36,41 +33,12 @@ final class CheckEngine: ObservableObject {
         }
     }
 
-    /// Fetches the latest check set from the update URL. Errors are reported in `updateStatus`
-    /// and also thrown for callers that want to show them.
-    @discardableResult
-    /// `url` overrides the saved update URL for this one fetch (it is not saved).
-    func updateChecks(from url: String? = nil) async throws -> UpdateResult {
-        isUpdating = true
-        defer { isUpdating = false }
-        do {
-            let result = try await CheckStore.update(from: url ?? settings.updateURL)
-            switch result {
-            case .upToDate(let v):
-                updateStatus = "Up to date (version \(v))"
-            case .updated(let from, let to, let changed):
-                updateStatus = "Updated from version \(from) to \(to)"
-                    + (changed.isEmpty ? "" : " · changed: \(changed.joined(separator: ", "))")
-            }
-            reloadManifest()
-            return result
-        } catch {
-            updateStatus = "Update failed: \(error.localizedDescription)"
-            throw error
-        }
-    }
-
     @discardableResult
     func run(trigger: Trigger) async -> Assessment? {
         guard !isRunning else { return nil }
         isRunning = true
         defer { isRunning = false }
 
-        if settings.updateIsDue {
-            do { try await updateChecks() } catch {
-                NSLog("HopperSafe: check update failed: \(error.localizedDescription)")
-            }
-        }
         reloadManifest()
         guard let loaded else { return nil }
 

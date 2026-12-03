@@ -6,32 +6,6 @@ enum AlertPolicy: String, CaseIterable {
     var label: String { self == .onWorsen ? "When risk appears or gets worse" : "After every automatic check" }
 }
 
-/// How often to look for newer detection rules (the check manifest + scripts) at the update URL.
-enum UpdatePolicy: String, CaseIterable {
-    case everyCheck, daily, weekly, monthly, manual
-
-    var label: String {
-        switch self {
-        case .everyCheck: "Before every check"
-        case .daily: "Once a day"
-        case .weekly: "Once a week"
-        case .monthly: "Once a month"
-        case .manual: "Only when I ask"
-        }
-    }
-
-    /// Minimum age of the last update check before fetching again; nil = never automatically.
-    var maxAge: TimeInterval? {
-        switch self {
-        case .everyCheck: 0
-        case .daily: 86_400
-        case .weekly: 7 * 86_400
-        case .monthly: 30 * 86_400
-        case .manual: nil
-        }
-    }
-}
-
 /// UserDefaults-backed preferences. Changes publish through `objectWillChange`.
 @MainActor
 final class AppSettings: ObservableObject {
@@ -49,9 +23,6 @@ final class AppSettings: ObservableObject {
     @Published var alertPolicy: AlertPolicy { didSet { d.set(alertPolicy.rawValue, forKey: "alertPolicy") } }
     @Published var showScoreInMenuBar: Bool { didSet { d.set(showScoreInMenuBar, forKey: "showScoreInMenuBar") } }
 
-    @Published var updatePolicy: UpdatePolicy { didSet { d.set(updatePolicy.rawValue, forKey: "updatePolicy") } }
-    /// Manifest URL for check updates (defaults to the GitHub repo).
-    @Published var updateURL: String { didSet { d.set(updateURL, forKey: "updateURL") } }
 
     /// Per-check enable overrides, keyed by check id.
     @Published private var checkOverrides: [String: Bool] { didSet { d.set(checkOverrides, forKey: "checkOverrides") } }
@@ -84,7 +55,6 @@ final class AppSettings: ObservableObject {
             "periodic": true, "intervalMinutes": 30,
             "alertThreshold": RiskLevel.medium.rawValue, "alertPolicy": AlertPolicy.onWorsen.rawValue,
             "showScoreInMenuBar": true, "offerBlocking": true,
-            "updatePolicy": UpdatePolicy.daily.rawValue, "updateURL": CheckStore.defaultUpdateURL,
         ])
         onNetworkChange = d.bool(forKey: "onNetworkChange")
         onWake = d.bool(forKey: "onWake")
@@ -95,8 +65,6 @@ final class AppSettings: ObservableObject {
         alertThreshold = RiskLevel(rawValue: d.integer(forKey: "alertThreshold")) ?? .medium
         alertPolicy = AlertPolicy(rawValue: d.string(forKey: "alertPolicy") ?? "") ?? .onWorsen
         showScoreInMenuBar = d.bool(forKey: "showScoreInMenuBar")
-        updatePolicy = UpdatePolicy(rawValue: d.string(forKey: "updatePolicy") ?? "") ?? .daily
-        updateURL = d.string(forKey: "updateURL") ?? CheckStore.defaultUpdateURL
         checkOverrides = (d.dictionary(forKey: "checkOverrides") as? [String: Bool]) ?? [:]
         blockSelection = (d.dictionary(forKey: "blockSelection") as? [String: Bool]) ?? [:]
         offerBlocking = d.bool(forKey: "offerBlocking")
@@ -118,11 +86,6 @@ final class AppSettings: ObservableObject {
 
     func setSelected(_ service: BlockService, _ on: Bool) {
         blockSelection[service.id] = on
-    }
-
-    var updateIsDue: Bool {
-        guard let age = updatePolicy.maxAge, !updateURL.isEmpty else { return false }
-        return Date().timeIntervalSince(CheckStore.lastUpdateCheck ?? .distantPast) >= age
     }
 
     var isSnoozed: Bool { (snoozedUntil ?? .distantPast) > Date() }

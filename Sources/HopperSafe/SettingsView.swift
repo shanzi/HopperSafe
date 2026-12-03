@@ -50,34 +50,15 @@ struct SettingsView: View {
             }
 
             Section("Detection rules") {
-                Picker("Fetch latest rules", selection: $settings.updatePolicy) {
-                    ForEach(UpdatePolicy.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                TextField("Update URL", text: $settings.updateURL)
-                    .font(.system(.caption, design: .monospaced))
-                HStack {
-                    Button("Update Rules Now") { update() }
-                        .disabled(engine.isUpdating || settings.updateURL.isEmpty)
-                    if settings.updateURL != CheckStore.defaultUpdateURL {
-                        Button("Use Default URL") { settings.updateURL = CheckStore.defaultUpdateURL }
-                    }
-                    if engine.isUpdating { ProgressView().controlSize(.small) }
-                }
-                if let status = engine.updateStatus {
-                    Text(status).font(.caption).foregroundStyle(.secondary)
-                }
                 if let l = engine.loaded {
-                    LabeledContent("Active rules") {
-                        Text("\(l.manifest.name ?? "Checks") · version \(l.manifest.version) · \(l.origin.label)")
+                    LabeledContent("Rules") {
+                        Text("\(l.manifest.name ?? "Checks") · version \(l.manifest.version) · bundled with HopperSafe \(AppUpdates.currentVersion)")
                     }
-                }
-                if let last = CheckStore.lastUpdateCheck {
-                    LabeledContent("Last updated") { Text(last.formatted(date: .abbreviated, time: .shortened)) }
                 }
                 if let err = engine.lastError {
                     Text(err).font(.caption).foregroundStyle(.orange)
                 }
-                Text("Rules are downloaded from the URL above; each script's sha256 from the manifest is verified on download and before every run. Scripts run with your user's permissions.")
+                Text("Rules ship inside the app and change only with an app update, so no script is ever downloaded on its own. Each script's sha256 is verified before it runs. Scripts run with your user's permissions.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Show Scripts in Finder") {
                     if let dir = engine.loaded?.directory {
@@ -107,9 +88,5 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 540, height: 640)
-    }
-
-    private func update() {
-        Task { @MainActor in try? await engine.updateChecks() }
     }
 }

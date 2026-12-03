@@ -11,11 +11,11 @@ BIN="$(swift build -c release --show-bin-path)/HopperSafe"
 APP="build/HopperSafe.app"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/checks"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/rules"
 cp "$BIN" "$APP/Contents/MacOS/HopperSafe"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-cp checks/manifest.json checks/blocklist.json checks/*.sh "$APP/Contents/Resources/checks/"
-chmod +x "$APP/Contents/Resources/checks/"*.sh
+cp rules/manifest.json rules/blocklist.json rules/*.sh "$APP/Contents/Resources/rules/"
+chmod +x "$APP/Contents/Resources/rules/"*.sh
 
 codesign --force --deep --sign - "$APP"
 echo "Built $APP"

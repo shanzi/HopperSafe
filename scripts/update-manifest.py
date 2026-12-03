@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh sha256 hashes in checks/manifest.json and bump "version" when anything changed.
+"""Refresh sha256 hashes in rules/manifest.json and bump "version" when anything changed.
 
 The version is bumped when a script's hash changed, or when the manifest differs from the one in
 the last commit (names, descriptions, weights, ...) while still carrying that commit's version.
@@ -14,7 +14,7 @@ import pathlib
 import subprocess
 import sys
 
-root = pathlib.Path(__file__).resolve().parent.parent / "checks"
+root = pathlib.Path(__file__).resolve().parent.parent / "rules"
 path = root / "manifest.json"
 manifest = json.loads(path.read_text())
 
@@ -35,7 +35,7 @@ if bl:
 
 def committed_manifest():
     try:
-        out = subprocess.run(["git", "show", "HEAD:checks/manifest.json"], cwd=root,
+        out = subprocess.run(["git", "show", "HEAD:rules/manifest.json"], cwd=root,
                              capture_output=True, text=True, check=True).stdout
         return json.loads(out)
     except Exception:

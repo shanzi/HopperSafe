@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let report = ReportWindowController()
     private var alertShowing = false
     private var checkingUpdates = false
+    private var installingUpdate = false
     /// How many risk signals the menu lists before "Show All Checks…".
     private let menuTopRisks = 3
 
@@ -23,6 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastAlertedScore: Int { get { d.integer(forKey: "lastAlertedScore") } set { d.set(newValue, forKey: "lastAlertedScore") } }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        CheckStore.removeLegacyDownloads()
+        AppUpdater.markLaunched()          // tells a waiting update helper that this version started
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let menu = NSMenu()
         menu.delegate = self
@@ -38,6 +41,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settings.onLaunch { triggers.schedule(.launch, after: 3) }
         if CommandLine.arguments.contains("--show-report") { report.show() }
         if CommandLine.arguments.contains("--simulate-warning") { simulateWarning() }
+        if let i = CommandLine.arguments.firstIndex(of: "--update-failed") {
+            let v = i + 1 < CommandLine.arguments.count ? CommandLine.arguments[i + 1] : "the new version"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = "Update Rolled Back"
+                alert.informativeText = "HopperSafe \(v) didn’t start, so HopperSafe \(AppUpdates.currentVersion) was restored. Details are in ~/Library/Application Support/HopperSafe/update.log."
+                NSApp.activate(ignoringOtherApps: true)
+                alert.runModal()
+            }
+        }
     }
 
     /// Debug: shows the warning popup for made-up high-risk results (nothing is saved, buttons do
@@ -201,7 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        blocker.reload(rulesDirectory: engine.loaded?.directory)
+        blocker.reload()
         updateStatusItem()
         menu.addItem(disabled("HopperSafe", bold: true))
         menu.addItem(riskMenuItem())
@@ -236,8 +250,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         prefs.target = self
         if #available(macOS 27.0, *) { prefs.preferredImageVisibility = .hidden }   // no automatic gear icon
         menu.addItem(prefs)
-        let updates = action(checkingUpdates ? "Checking for Updates…" : "Check for Updates…", #selector(checkForUpdates))
-        if checkingUpdates { updates.action = nil }
+        let updates = action(installingUpdate ? "Installing Update…" : checkingUpdates ? "Checking for Updates…" : "Check for Updates…",
+                             #selector(checkForUpdates))
+        if checkingUpdates || installingUpdate { updates.action = nil }
         if #available(macOS 27.0, *) { updates.preferredImageVisibility = .hidden }
         menu.addItem(updates)
         menu.addItem(.separator())
@@ -282,7 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// "Detection Rules" submenu: every rule (toggle) ordered by score with its status right-aligned,
-    /// then Refresh and Check Now…, the active version and the last update time.
+    /// then the version of the rules bundled with the app.
     private func rulesMenuItem() -> NSMenuItem {
         let checks = engine.loaded?.manifest.checks ?? []
         let results = Dictionary((engine.latest?.results ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -330,16 +345,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             sub.addItem(mi)
         }
 
-        sub.addItem(.separator())
-        let update = action(engine.isUpdating ? "Refreshing…" : "Refresh and Check Now…", #selector(updateChecks))
-        if engine.isUpdating { update.action = nil }
-        sub.addItem(update)
         if let l = engine.loaded {
-            sub.addItem(disabled("Version \(l.manifest.version) (\(l.origin == .bundled ? "Bundled" : "Downloaded"))"))
+            sub.addItem(.separator())
+            sub.addItem(disabled("Rules Version \(l.manifest.version) (Bundled with the App)"))
         }
-        let last = CheckStore.lastUpdateCheck.map { relative($0) } ?? "Never"
-        sub.addItem(disabled("Last Updated: \(last)"))
-        if let status = engine.updateStatus { sub.addItem(disabled(status)) }
         item.submenu = sub
         return item
     }
@@ -514,51 +523,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.setEnabled(check, !settings.isEnabled(check))
     }
 
-    /// Fetch the latest detection rules, then run a check with whatever rules are active
-    /// (the new ones, or the current ones if the refresh failed or nothing changed).
-    @objc private func updateChecks() {
+    /// Checks GitHub for a newer release and offers to install it (verified, with automatic rollback;
+    /// see AppUpdater) or, when up to date, to revert to the version kept from the last update.
+    @objc private func checkForUpdates() {
+        checkingUpdates = true
         Task { @MainActor in
-            var failure: Error?
-            do { try await engine.updateChecks() } catch { failure = error }
-            checkNow()
-            if let failure {
-                let alert = NSAlert(error: failure)
-                alert.informativeText = "The check ran with the current rules (version \(engine.loaded?.manifest.version ?? 0))."
-                NSApp.activate(ignoringOtherApps: true)
-                alert.runModal()
+            let status = await UpdateStatus.fetch()
+            checkingUpdates = false
+            let alert = NSAlert()
+            alert.informativeText = status.message
+            var actions: [() -> Void] = []
+            if let r = status.release {
+                alert.messageText = "Update Available"
+                if r.isInstallable {
+                    alert.informativeText += "\n\nThe update is checked against the HopperSafe release key and tested before it replaces this app. If it doesn’t start, this version is restored."
+                    alert.addButton(withTitle: "Install and Relaunch")
+                    actions.append { [weak self] in self?.installUpdate(r) }
+                    alert.addButton(withTitle: "Release Notes…")
+                    actions.append { NSWorkspace.shared.open(r.url) }
+                } else {
+                    alert.informativeText += "\n\nThis release can’t be installed from the app. Download it from the release page."
+                    alert.addButton(withTitle: "Download…")
+                    actions.append { NSWorkspace.shared.open(r.url) }
+                }
+                alert.addButton(withTitle: "Later")
+            } else {
+                alert.messageText = "You’re Up to Date"
+                alert.addButton(withTitle: "OK")
+                actions.append {}
+                if let prev = AppUpdater.previousVersion, prev != AppUpdates.currentVersion {
+                    alert.addButton(withTitle: "Revert to \(prev)…")
+                    actions.append { [weak self] in self?.confirmRevert(prev) }
+                }
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            let index = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            if actions.indices.contains(index) { actions[index]() }
+        }
+    }
+
+    private func installUpdate(_ release: ReleaseInfo) {
+        installingUpdate = true
+        updateStatusItem()
+        Task { @MainActor in
+            do {
+                try await AppUpdater.install(release)      // quits the app on success
+            } catch {
+                installingUpdate = false
+                showError("Couldn’t Install HopperSafe \(release.version)", error)
             }
         }
     }
 
-    /// Compares the app version with the latest GitHub release and the active detection rules with
-    /// the manifest at the update URL, then offers to open the release page and/or refresh the rules.
-    @objc private func checkForUpdates() {
-        checkingUpdates = true
-        Task { @MainActor in
-            defer { checkingUpdates = false }
-            let status = await UpdateStatus.fetch(updateURL: settings.updateURL,
-                                                  localRules: engine.loaded?.manifest.version ?? 0)
-            let releaseURL = status.releaseURL
-            let rulesNewer = status.rulesNewer
-            let lines = status.lines
-
-            let alert = NSAlert()
-            alert.messageText = (releaseURL != nil || rulesNewer) ? "Updates Available" : "You’re Up to Date"
-            alert.informativeText = lines.joined(separator: "\n\n")
-            var actions: [() -> Void] = []
-            if let releaseURL {
-                alert.addButton(withTitle: "Download…")
-                actions.append { NSWorkspace.shared.open(releaseURL) }
-            }
-            if rulesNewer {
-                alert.addButton(withTitle: "Refresh Rules and Check")
-                actions.append { self.updateChecks() }
-            }
-            alert.addButton(withTitle: actions.isEmpty ? "OK" : "Later")
-            NSApp.activate(ignoringOtherApps: true)
-            let index = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-            if index >= 0 && index < actions.count { actions[index]() }
-        }
+    private func confirmRevert(_ version: String) {
+        let alert = NSAlert()
+        alert.messageText = "Revert to HopperSafe \(version)?"
+        alert.informativeText = "HopperSafe \(AppUpdates.currentVersion) will be replaced by the copy of \(version) kept from the last update, and the app will relaunch."
+        alert.addButton(withTitle: "Revert and Relaunch")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do { try AppUpdater.revertToPrevious() } catch { showError("Couldn’t Revert", error) }
     }
 
     @objc func openSettings() {

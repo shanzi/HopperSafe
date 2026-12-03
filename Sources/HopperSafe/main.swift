@@ -2,35 +2,46 @@ import AppKit
 
 // CLI:
 //   HopperSafe --check [--all] [--html out.html]   run once, print a report, exit 0 low / 1 medium / 2 high
-//   HopperSafe --update [manifest-url]             fetch the latest checks once from a URL (default: saved update URL; a given URL is not saved)
-//   HopperSafe --check-updates                     compare app + rules versions with GitHub
+//   HopperSafe --check-updates                     compare the app version with the latest GitHub release
+//   HopperSafe --self-test                         verify this bundle's rules, hashes, blocklist and update key
 //   HopperSafe --block-plan [service-id …]          print the root script Block All… would run (runs nothing)
 // Without arguments it starts the menu bar app.
 let args = CommandLine.arguments
 
-if let i = args.firstIndex(of: "--update") {
-    Task { @MainActor in
-        let url = (i + 1 < args.count && !args[i + 1].hasPrefix("--")) ? args[i + 1] : nil   // one-off, not saved
+if args.contains("--self-test") {          // run by the updater and release script on a new build
+    let problems = SelfTest.run()
+    if problems.isEmpty {
+        print("Self-test passed: HopperSafe \(AppUpdates.currentVersion)")
+        exit(0)
+    }
+    FileHandle.standardError.write(Data(("Self-test failed:\n" + problems.map { "  - " + $0 }.joined(separator: "\n") + "\n").utf8))
+    exit(1)
+}
+
+if let i = args.firstIndex(of: "--install-local-update"), i + 3 < args.count {   // testing: <zip> <sig> <version>
+    MainActor.assumeIsolated {
         do {
-            try await CheckEngine.shared.updateChecks(from: url)
-            print(CheckEngine.shared.updateStatus ?? "")
-            if let l = CheckEngine.shared.loaded { print("Active: \(l.origin.label) at \(l.directory.path)") }
+            let zip = try Data(contentsOf: URL(fileURLWithPath: args[i + 1]))
+            let sig = try String(contentsOfFile: args[i + 2], encoding: .utf8)
+            try AppUpdater.installVerified(zipData: zip, signature: sig, version: args[i + 3])
+            print("Verified and staged; the swap helper takes over when this process exits.")
             exit(0)
         } catch {
-            FileHandle.standardError.write(Data("Update failed: \(error.localizedDescription)\n".utf8))
-            exit(3)
+            FileHandle.standardError.write(Data("Not installed: \(error.localizedDescription)\n".utf8))
+            exit(1)
         }
     }
-    dispatchMain()
 }
 
 if args.contains("--check-updates") {      // same check as the "Check for Updates…" menu item
     Task { @MainActor in
-        let s = await UpdateStatus.fetch(updateURL: AppSettings.shared.updateURL,
-                                         localRules: CheckEngine.shared.loaded?.manifest.version ?? 0)
-        print(s.lines.joined(separator: "\n"))
-        if let url = s.releaseURL { print("Release: \(url)") }
-        exit(s.hasUpdates ? 1 : 0)
+        let s = await UpdateStatus.fetch()
+        print(s.message)
+        if let r = s.release {
+            print("Release: \(r.url)")
+            print(r.isInstallable ? "Signed package: \(r.zipURL!)" : "No signed package (install from the release page)")
+        }
+        exit(s.release != nil ? 1 : 0)
     }
     dispatchMain()
 }

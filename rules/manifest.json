@@ -1,0 +1,111 @@
+{
+  "version": 5,
+  "name": "HopperSafe Built-in Checks",
+  "checks": [
+    {
+      "id": "timezone",
+      "name": "System Time Zone",
+      "weight": 25,
+      "script": "timezone.sh",
+      "description": "Mainland China time zones (Asia/Shanghai, Urumqi, ...) or a UTC+8 offset.",
+      "advice": "Set System Settings → General → Date & Time to the zone you actually work from (outside mainland China).",
+      "sha256": "b1b7c8ea0b3e633d55d9493a647f6c2fddbe74b2fb1ef994367738b3a477df1b"
+    },
+    {
+      "id": "language",
+      "name": "Preferred Languages",
+      "weight": 20,
+      "script": "language.sh",
+      "description": "Simplified Chinese at or near the top of the system language list, or a zh_CN shell locale.",
+      "advice": "Move Simplified Chinese below your main language in System Settings → General → Language & Region, and avoid exporting LANG=zh_CN in shell rc files.",
+      "sha256": "43562f9f2140261e6440dea5c7d6dc2f3a25b18c2e9f27c6aa3901caae665a85"
+    },
+    {
+      "id": "region",
+      "name": "System Region",
+      "weight": 10,
+      "script": "region.sh",
+      "description": "macOS region set to China (AppleLocale *_CN).",
+      "advice": "Change Region in System Settings → General → Language & Region away from China mainland.",
+      "sha256": "67c54e6d5f495ca6b3267c461ced3a32e6488030201798d385acb942075ec304"
+    },
+    {
+      "id": "input_methods",
+      "name": "Chinese Input Methods",
+      "weight": 10,
+      "script": "input_methods.sh",
+      "description": "Enabled Pinyin/Wubi or third-party Chinese IMEs (Sogou, WeType, Baidu, iFlytek).",
+      "advice": "Disable Chinese input sources you don't need in System Settings → Keyboard → Input Sources.",
+      "sha256": "76a2ca34dceeacc1b3669003825e31e49b5286bd9b0957103481d35a747e3317"
+    },
+    {
+      "id": "base_url",
+      "name": "Claude API Endpoint",
+      "weight": 15,
+      "script": "base_url.sh",
+      "description": "ANTHROPIC_BASE_URL pointing at a non-Anthropic relay (hostname only, keys are never read).",
+      "advice": "Unset ANTHROPIC_BASE_URL (env, ~/.claude/settings.json, shell rc files) to use the official api.anthropic.com endpoint.",
+      "sha256": "3415460911d33bda6c0d141aa247773a48d67b728b7f312d2a1305e28180b74b"
+    },
+    {
+      "id": "proxy",
+      "name": "Proxy Configuration",
+      "weight": 5,
+      "script": "proxy.sh",
+      "description": "System/shell/git proxies and common proxy clients (Clash, V2Ray, Surge, ...).",
+      "advice": "Turn off system/shell/git proxies and quit proxy clients when they are not needed.",
+      "sha256": "6ea2c6c567334ea8b2e2d7cb8b729de7e711fe5476d0ba5f9406b583f38df826"
+    },
+    {
+      "id": "dns",
+      "name": "DNS Resolvers",
+      "weight": 5,
+      "script": "dns.sh",
+      "description": "China public DNS resolvers (114, AliDNS, DNSPod, Baidu, ...) or fake-IP DNS.",
+      "advice": "Use your network's default resolver or a non-China public DNS in System Settings → Network → Details → DNS.",
+      "sha256": "06a4c4d4e9b6578d2fe59f6b6ce99c946d5fda7d3ed9137796429cd4a6d30fcc"
+    },
+    {
+      "id": "registries",
+      "name": "Package Mirrors",
+      "weight": 5,
+      "script": "registries.sh",
+      "description": "npm/pip/conda/Homebrew/Go/Cargo configured to China mirrors.",
+      "advice": "Point npm/pip/Homebrew/Go/Cargo back to their default registries.",
+      "sha256": "b1b8053b1ab500e18935dd46ff65e6f12476f03de243a06bc2af5ce36720d496"
+    },
+    {
+      "id": "fonts",
+      "name": "Chinese Fonts",
+      "weight": 3,
+      "script": "fonts.sh",
+      "description": "User-installed Simplified Chinese fonts (YaHei, SimSun, Source Han, ...).",
+      "advice": "Remove extra Simplified Chinese font packs from ~/Library/Fonts if you don't need them.",
+      "sha256": "9ff4e4187ac22104d6fe37394d21255d1a674a7b7db3d022d99a86c672de2d23"
+    },
+    {
+      "id": "apps",
+      "name": "China-Market Apps",
+      "weight": 2,
+      "script": "apps.sh",
+      "description": "Installed apps such as WeChat, QQ, DingTalk, Feishu. Weak signal.",
+      "advice": "Weak signal only; no action usually needed.",
+      "sha256": "78b782bd6d8e208d34d6cdcc49a1500bbeba52fea762c5d7735ed496cfd308f3"
+    },
+    {
+      "id": "ip_geo",
+      "name": "Public IP Location",
+      "weight": 20,
+      "script": "ip_geo.sh",
+      "description": "Looks up your public IP at ipinfo.io (one HTTPS request per check). China/HK exit, datacenter/VPN ASN, or IP time zone ≠ system time zone.",
+      "network": true,
+      "timeout": 10,
+      "advice": "Connect from a network whose public IP is in a supported region and not a hosting/datacenter range.",
+      "sha256": "1202275c13f7ec5ccdf496b9bace59f5bd79713a5defc9250d4a61023d149c50"
+    }
+  ],
+  "blocklist": {
+    "file": "blocklist.json",
+    "sha256": "de8dee69c0b3fd39e4b2bf14600f1f6c0c306e9f7796c560bdb2c1463dfbdd1a"
+  }
+}
