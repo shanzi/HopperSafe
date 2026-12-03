@@ -39,11 +39,12 @@ final class CheckEngine: ObservableObject {
     /// Fetches the latest check set from the update URL. Errors are reported in `updateStatus`
     /// and also thrown for callers that want to show them.
     @discardableResult
-    func updateChecks() async throws -> UpdateResult {
+    /// `url` overrides the saved update URL for this one fetch (it is not saved).
+    func updateChecks(from url: String? = nil) async throws -> UpdateResult {
         isUpdating = true
         defer { isUpdating = false }
         do {
-            let result = try await CheckStore.update(from: settings.updateURL)
+            let result = try await CheckStore.update(from: url ?? settings.updateURL)
             switch result {
             case .upToDate(let v):
                 updateStatus = "Up to date (version \(v))"

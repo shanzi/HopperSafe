@@ -2,7 +2,7 @@ import AppKit
 
 // CLI:
 //   HopperSafe --check [--all] [--html out.html]   run once, print a report, exit 0 low / 1 medium / 2 high
-//   HopperSafe --update [manifest-url]             fetch the latest checks (default: saved update URL)
+//   HopperSafe --update [manifest-url]             fetch the latest checks once from a URL (default: saved update URL; a given URL is not saved)
 //   HopperSafe --check-updates                     compare app + rules versions with GitHub
 //   HopperSafe --block-plan [service-id …]          print the root script Block All… would run (runs nothing)
 // Without arguments it starts the menu bar app.
@@ -10,9 +10,9 @@ let args = CommandLine.arguments
 
 if let i = args.firstIndex(of: "--update") {
     Task { @MainActor in
-        if i + 1 < args.count, !args[i + 1].hasPrefix("--") { AppSettings.shared.updateURL = args[i + 1] }
+        let url = (i + 1 < args.count && !args[i + 1].hasPrefix("--")) ? args[i + 1] : nil   // one-off, not saved
         do {
-            try await CheckEngine.shared.updateChecks()
+            try await CheckEngine.shared.updateChecks(from: url)
             print(CheckEngine.shared.updateStatus ?? "")
             if let l = CheckEngine.shared.loaded { print("Active: \(l.origin.label) at \(l.directory.path)") }
             exit(0)

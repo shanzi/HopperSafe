@@ -11,7 +11,7 @@ The approach follows claudeflag.com: everything runs locally and only reads sett
 scripts/build-app.sh             # -> build/HopperSafe.app (ad-hoc signed)
 scripts/build-app.sh --install   # also copies it to /Applications and starts it
 swift run HopperSafe --check --all            # one-shot report in the terminal
-swift run HopperSafe --update [manifest-url]  # fetch the latest checks now
+swift run HopperSafe --update [manifest-url]  # fetch the latest checks now (a given URL is used once, not saved)
 swift run HopperSafe --check-updates          # compare app + rules versions with GitHub
 python3 scripts/update-manifest.py            # refresh sha256 + bump version after editing a check
 swift run HopperSafe --check --html out.html  # also write the report page as HTML
