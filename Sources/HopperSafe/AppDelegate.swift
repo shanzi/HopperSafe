@@ -161,6 +161,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(disabled("HopperSafe", bold: true))
         menu.addItem(riskMenuItem())
         if let a = engine.latest { menu.addItem(disabled(resultSummary(a))) }
+        blocker.reload(rulesDirectory: engine.loaded?.directory)
+        menu.addItem(disabled(blockingSummary()))
         if settings.isSnoozed, let until = settings.snoozedUntil {
             menu.addItem(disabled("Warnings Snoozed Until \(until.formatted(date: .omitted, time: .shortened))"))
         }
@@ -294,17 +296,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return item
     }
 
-    /// "AI Service Blocking" submenu: services to block (checked = included), Block All… / Unblock All…,
+    /// "AI Service Blocker" submenu: services to block (checked = included), Block All… / Unblock All…,
     /// the offer toggle and the current state. Status column shows which services are blocked now.
     private func blockingMenuItem() -> NSMenuItem {
-        blocker.reload(rulesDirectory: engine.loaded?.directory)
-        let item = NSMenuItem(title: "AI Service Blocking", action: nil, keyEquivalent: "")
-        if blocker.isBlocking {
-            let img = NSImage(systemSymbolName: "nosign", accessibilityDescription: "Blocking")?
-                .withSymbolConfiguration(.init(pointSize: 11, weight: .regular).applying(.init(paletteColors: [.systemRed])))
-            img?.isTemplate = false
-            item.image = img
-        }
+        let item = NSMenuItem(title: "AI Service Blocker", action: nil, keyEquivalent: "")
         let sub = NSMenu()
         let services = blocker.services
 
@@ -341,9 +336,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sub.addItem(unblockAll)
         sub.addItem(.separator())
         sub.addItem(toggle("Offer to Block When at Risk", settings.offerBlocking, #selector(toggleOfferBlocking)))
-        sub.addItem(.separator())
-        sub.addItem(disabled(blockingSummary()))
         if blocker.isBlocking, Set(selectedServices.map(\.id)) != blocker.blockedServices {
+            sub.addItem(.separator())
             sub.addItem(disabled("Selection Changed: Choose Block All… to Apply"))
         }
         item.submenu = sub
@@ -352,9 +346,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var selectedServices: [BlockService] { blocker.services.filter { settings.isSelected($0) } }
 
-    /// "Blocking 3 Services · 49 Domains · 3 IP Ranges" or "Nothing Blocked".
+    /// "Blocking 3 Services · 49 Domains · 3 IP Ranges" or "No AI Services Blocked".
     private func blockingSummary() -> String {
-        guard blocker.isBlocking else { return "Nothing Blocked" }
+        guard blocker.isBlocking else { return "No AI Services Blocked" }
         let n = blocker.blockedServices.count
         var parts = ["Blocking \(n) \(n == 1 ? "Service" : "Services")",
                      "\(blocker.blockedDomainCount) \(blocker.blockedDomainCount == 1 ? "Domain" : "Domains")"]

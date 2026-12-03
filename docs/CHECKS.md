@@ -27,18 +27,18 @@ HopperSafe
                                       Last Checked: Today at 16:50 (Network Change)
                                       Next Check: Today at 17:20     (when periodic checks are on)
 11 Checks · 7 Passed · 4 Risks
+Blocking 2 Services · 39 Domains · 3 IP Ranges     (or "No AI Services Blocked")
 Detection Rules  ▸                    ✓ Preferred Languages      ⚠︎
                                       ✓ System Time Zone         ○    (sorted by score; click to turn on/off)
                                       Refresh and Check Now…
                                       Version 4 (Bundled)
                                       Last Updated: Today at 16:31
-⊘ AI Service Blocking ▸               ✓ Anthropic (Claude)       Blocked   (checked = included in Block All…)
+AI Service Blocker ▸                 ✓ Anthropic (Claude)       Blocked   (checked = included in Block All…)
                                       ✓ OpenAI (ChatGPT, Codex)  Blocked
                                         xAI (Grok)
                                       Block All…
                                       Unblock All…
                                       ✓ Offer to Block When at Risk
-                                      Blocking 2 Services · 39 Domains · 3 IP Ranges
 Automatic Checks ▸
 Settings…                        ⌘,
 Check for Updates…
@@ -50,7 +50,7 @@ Quit HopperSafe                  ⌘Q
   what the check means (`description`), how to lower it (`advice`, shown for flagged checks only), points, weight and run time.
   It updates while checks run and has **Check Again** and **Settings…** buttons. **Check Now** opens it too.
 - Automatic checks that cross the warning threshold show a popup with the top risks. Its **Show Details…** button opens the report window.
-- The AI Service Blocking submenu is built from `blocklist.json`; see below.
+- The AI Service Blocker submenu is built from `blocklist.json`; see below.
 - `HopperSafe --dump-menu` prints the menu as text (for debugging).
 
 `--check` exits with 0 (low), 1 (medium) or 2 (high).
