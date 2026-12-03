@@ -22,15 +22,17 @@ open build/HopperSafe.app --args --show-report  # start with the report window o
 
 ```
 HopperSafe
-● Risk: Low (18/100)  ▸               Check Now…                         ⌘R
+● Risk: Low (18/100)  ▸               Refresh Now                        ⌘R
                                       Show Report…
+                                      ──
+                                      Preferred Languages        ⚠︎   (all rules, sorted by score; read-only,
+                                      System Time Zone           ○    hover for details; "Off" if turned off
+                                      …                                in Settings)
+                                      ──
                                       Last Checked: Today at 16:50 (Network Change)
                                       Next Check: Today at 17:20     (when periodic checks are on)
 11 Checks · 7 Passed · 4 Risks
 Blocking 2 Services · 39 Domains · 3 IP Ranges     (or "No AI Services Blocked")
-Detection Rules  ▸                    ✓ Preferred Languages      ⚠︎
-                                      ✓ System Time Zone         ○    (sorted by score; click to turn on/off)
-                                      Rules Version 5 (Bundled with the App)
 Automatic Checks ▸
 AI Service Blocker ▸                 ✓ Anthropic (Claude)       Blocked   (checked = included in Block All…)
                                       ✓ OpenAI (ChatGPT, Codex)  Blocked
@@ -44,10 +46,10 @@ Install Version 0.3.1            (only when a newer release was found)
 Quit HopperSafe                  ⌘Q
 ```
 
-- The Detection Rules submenu is built from the active manifest. Hover a check to see its description and what was found.
+- The Risk submenu lists every rule from the bundled manifest with its result. Hover a rule to see its description and what was found. Rules are turned on and off in Settings.
 - The report window is a web view. It lists every check, including ones that are off, with what was found,
   what the check means (`description`), how to lower it (`advice`, shown for flagged checks only), points, weight and run time.
-  It updates while checks run and has **Check Again** and **Settings…** buttons. **Check Now** opens it too.
+  It updates while checks run and has **Check Again** and **Settings…** buttons. **Refresh Now** (⌘R) re-runs the checks without opening it.
 - Automatic checks that cross the warning threshold show a popup with the top risks. Its **Show Details…** button opens the report window.
 - Menu bar icon: outline shield with a check when low; orange shield with a white ! at medium; red warning
   triangle with a white ! at high. While the blocker is on, medium and high show a quieter outline shield with ✕
@@ -117,7 +119,7 @@ stray request from an unsupported region never reaches the account. It is a Mac-
 Events that arrive close together are merged into one run. Automatic runs only show a popup when the level
 reaches the threshold (Medium by default) and is new, worse, or 10 or more points higher than the last warning.
 You can switch this to "every run", or snooze warnings for 4 hours.
-A manual **Check Now** always shows the full report.
+A manual **Refresh Now** never shows a popup: the result appears in the menu (and in the report window, if open).
 
 ## Script protocol
 
@@ -139,7 +141,7 @@ The check scripts, `manifest.json` and `blocklist.json` in [`rules/`](../rules) 
 only when the whole app is updated, together with the code that runs them, so a compromised repo, CDN or update URL
 can't inject a script on its own. The sha256 of every script is still checked before each run.
 
-- The Detection Rules submenu, Settings and the report page are built from the bundled manifest.
+- The Risk submenu, Settings and the report page are built from the bundled manifest.
   New checks are on unless they set `"enabledByDefault": false`.
 - Versions 0.1.x and 0.2.0 downloaded rules from `checks/manifest.json` on GitHub. That file is now frozen at rules
   version 5 (which they already have), so they report "up to date" and never fetch another script.

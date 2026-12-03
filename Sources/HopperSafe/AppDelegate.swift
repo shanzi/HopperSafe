@@ -242,7 +242,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let err = engine.lastError { menu.addItem(disabled("⚠︎ \(err)")) }
         menu.addItem(.separator())
 
-        menu.addItem(rulesMenuItem())
 
         let auto = NSMenuItem(title: "Automatic Checks", action: nil, keyEquivalent: "")
         let sub = NSMenu()
@@ -292,11 +291,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                               action: nil, keyEquivalent: "")
         if let shown { item.image = levelDot(shown.level) }
         let sub = NSMenu()
-        let run = NSMenuItem(title: engine.isRunning ? "Checking…" : "Check Now…",
-                             action: engine.isRunning ? nil : #selector(checkNow), keyEquivalent: "r")
+        let run = NSMenuItem(title: engine.isRunning ? "Refreshing…" : "Refresh Now",
+                             action: engine.isRunning ? nil : #selector(refreshNow), keyEquivalent: "r")
         run.target = self
         sub.addItem(run)
         sub.addItem(action("Show Report…", #selector(showReportWindow)))
+        sub.addItem(.separator())
+        for mi in ruleItems() { sub.addItem(mi) }
         sub.addItem(.separator())
         sub.addItem(disabled(a.map { "Last Checked: \(relative($0.date)) (\($0.trigger.title))" } ?? "Last Checked: Never"))
         if let a, let shown, shown.reduction > 0 {
@@ -321,15 +322,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return parts.joined(separator: " · ")
     }
 
-    /// "Detection Rules" submenu: every rule (toggle) ordered by score with its status right-aligned,
-    /// then the version of the rules bundled with the app.
-    private func rulesMenuItem() -> NSMenuItem {
+    /// The rules in the Risk submenu, read-only: highest contribution first, then passed checks by weight,
+    /// errors, and checks turned off in Settings, each with its status right-aligned. Hover for details.
+    private func ruleItems() -> [NSMenuItem] {
         let checks = engine.loaded?.manifest.checks ?? []
         let results = Dictionary((engine.latest?.results ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let item = NSMenuItem(title: "Detection Rules", action: nil, keyEquivalent: "")
-        let sub = NSMenu()
 
-        // Highest contribution first; then passed checks by weight; errors; checks that are off.
         func rank(_ c: CheckDefinition) -> (Int, Double, Double) {
             guard settings.isEnabled(c) else { return (3, 0, c.weight) }
             guard let r = results[c.id] else { return (2, 0, c.weight) }
@@ -348,7 +346,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let para = NSMutableParagraphStyle()
         para.tabStops = [NSTextTab(textAlignment: .right, location: ceil(nameWidth) + 64)]
 
-        for c in ordered {
+        return ordered.map { c in
             let on = settings.isEnabled(c)
             let r = results[c.id]
             let (status, color): (String, NSColor) = {
@@ -356,26 +354,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if r.error != nil { return ("Error", .systemRed) }
                 return r.isHit ? ("⚠︎", .systemOrange) : ("○", .systemGreen)
             }()
-            let mi = toggle(c.name, on, #selector(toggleCheck(_:)))
-            let title = NSMutableAttributedString(string: c.name, attributes: [.font: font, .paragraphStyle: para])
+            // Not clickable, but drawn in the normal text color so the list stays readable.
+            let mi = NSMenuItem(title: c.name, action: nil, keyEquivalent: "")
+            mi.isEnabled = false
+            let title = NSMutableAttributedString(string: c.name, attributes: [
+                .font: font, .foregroundColor: on ? NSColor.labelColor : NSColor.secondaryLabelColor, .paragraphStyle: para,
+            ])
             if !status.isEmpty {
                 title.append(NSAttributedString(string: "\t" + status, attributes: [
                     .font: font, .foregroundColor: color, .paragraphStyle: para,
                 ]))
             }
             mi.attributedTitle = title
-            mi.representedObject = c.id
             mi.toolTip = [c.description, r.map { "Found: " + ($0.error ?? $0.detail) }]
                 .compactMap { $0 }.joined(separator: "\n")
-            sub.addItem(mi)
+            return mi
         }
-
-        if let l = engine.loaded {
-            sub.addItem(.separator())
-            sub.addItem(disabled("Rules Version \(l.manifest.version) (Bundled with the App)"))
-        }
-        item.submenu = sub
-        return item
     }
 
     /// "AI Service Blocker" submenu: services to block (checked = included), Block All… / Unblock All…,
@@ -480,7 +474,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Actions
 
-    @objc private func checkNow() { report.show(); runCheck(.manual) }
+    @objc private func refreshNow() { runCheck(.manual) }
     @objc private func showReportWindow() { report.show() }
     @objc private func toggleNetwork() { settings.onNetworkChange.toggle() }
     @objc private func toggleWake() { settings.onWake.toggle() }
@@ -544,12 +538,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.informativeText = error.localizedDescription
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
-    }
-
-    @objc private func toggleCheck(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String,
-              let check = engine.loaded?.manifest.checks.first(where: { $0.id == id }) else { return }
-        settings.setEnabled(check, !settings.isEnabled(check))
     }
 
     /// Checks GitHub for a newer release and offers to install it (verified, with automatic rollback;
