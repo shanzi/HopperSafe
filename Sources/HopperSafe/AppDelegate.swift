@@ -37,6 +37,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if settings.onLaunch { triggers.schedule(.launch, after: 3) }
         if CommandLine.arguments.contains("--show-report") { report.show() }
+        if CommandLine.arguments.contains("--simulate-warning") { simulateWarning() }
+    }
+
+    /// Debug: shows the warning popup for made-up high-risk results (nothing is saved, buttons do
+    /// nothing), then quits. `open -n HopperSafe.app --args --simulate-warning [--blocked]`
+    private var simulating = false
+    private var simulated: Assessment?
+    private func simulateWarning() {
+        simulating = true
+        blocker.simulateBlocking = CommandLine.arguments.contains("--blocked")
+        let fake: [String: (Double, String)] = [
+            "timezone": (1, "Asia/Shanghai (+0800)"),
+            "language": (1, "zh-Hans-CN first in AppleLanguages"),
+            "ip_geo": (1, "Public IP in CN (AS4134 China Telecom)"),
+            "input_methods": (1, "Sogou Pinyin enabled"),
+            "base_url": (1, "ANTHROPIC_BASE_URL → api.example-relay.cn"),
+            "region": (1, "AppleLocale zh_CN"),
+        ]
+        let results = (engine.loaded?.manifest.checks ?? []).map { c in
+            let (score, detail) = fake[c.id] ?? (0, "Simulated: OK")
+            return CheckResult(id: c.id, name: c.name, weight: c.weight, score: score, detail: detail, error: nil, duration: 0)
+        }
+        let a = Scorer.assess(results, trigger: .network, source: "simulation")
+        simulated = a
+        updateStatusItem()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            self.showWarning(a)
+            NSApp.terminate(nil)
+        }
     }
 
     // MARK: - Running
@@ -52,19 +81,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateStatusItem()
         if a.trigger == .manual { return }   // the report window shows manual results live
 
+        blocker.refreshState()
+        // The raw environment score decides whether the risk is really gone (never the lowered one,
+        // or blocking would trigger its own unblock offer).
         guard a.level >= settings.alertThreshold else {
             let wasRisky = lastAlertedLevel != nil
             lastAlertedLevel = nil          // back to safe: next rise warns again
-            blocker.refreshState()
             if wasRisky, settings.offerBlocking, blocker.isBlocking { offerUnblock(a) }
             return
         }
-        guard !settings.isSnoozed else { return }
-        let worse = lastAlertedLevel.map { a.level > $0 } ?? true
-        let jumped = a.score >= lastAlertedScore + 10
+        // Warnings use the shown risk: with the blocker on, a lowered score below the threshold stays quiet.
+        let shown = blocker.effective(a)
+        guard shown.level >= settings.alertThreshold, !settings.isSnoozed else { return }
+        let worse = lastAlertedLevel.map { shown.level > $0 } ?? true
+        let jumped = shown.score >= lastAlertedScore + 10
         if settings.alertPolicy == .everyRun || worse || jumped {
-            lastAlertedLevel = a.level
-            lastAlertedScore = a.score
+            lastAlertedLevel = shown.level
+            lastAlertedScore = shown.score
             showWarning(a)
         }
     }
@@ -79,8 +112,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let top = a.hits.prefix(menuTopRisks).map { "⚠︎  \($0.name): \($0.detail)" }.joined(separator: "\n")
         let more = a.hits.count > menuTopRisks ? "\n…and \(a.hits.count - menuTopRisks) more" : ""
         let alert = NSAlert()
-        alert.alertStyle = a.level == .high ? .critical : .warning
-        alert.messageText = "\(a.level.label) environment — \(a.score)/100"
+        let shown = blocker.effective(a)
+        alert.alertStyle = shown.level == .high ? .critical : .warning
+        alert.messageText = "\(shown.level.label) environment — \(shown.score)/100"
+            + (shown.reduction > 0 ? " (\(a.score) before blocking)" : "")
         alert.informativeText = """
         This Mac shows signals that AI services (Claude, ChatGPT, …) may treat as an unsupported \
         region or a relayed connection. Using them from this environment may get the account flagged.
@@ -110,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
         alert.window.level = .floating
         let index = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-        if actions.indices.contains(index) { actions[index]() }
+        if actions.indices.contains(index), !simulating { actions[index]() }
     }
 
     /// After an automatic check finds the environment safe again while services are still blocked.
@@ -133,18 +168,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updateStatusItem() {
         guard let button = statusItem?.button else { return }
-        let a = engine.latest
-        let (symbol, color): (String, NSColor?) = {
-            guard let a else { return ("shield", nil) }
-            switch a.level {
-            case .low: return ("checkmark.shield", nil)
-            case .medium: return ("exclamationmark.shield.fill", .systemOrange)
-            case .high: return ("xmark.shield.fill", .systemRed)
+        let a = simulated ?? engine.latest
+        let shown = a.map { blocker.effective($0) }
+        // Fills (white mark on color) for states that need attention; outline once the risk is handled.
+        // A one-color palette would paint the inner ! / ✕ the same color as the fill, so fills use two.
+        let (symbol, palette): (String, [NSColor]?) = {
+            if engine.isRunning { return ("shield.lefthalf.filled", nil) }
+            guard let shown else { return ("shield", nil) }
+            switch (shown.level, blocker.isBlocking) {
+            case (.low, _): return ("checkmark.shield", nil)
+            case (.medium, false): return ("exclamationmark.shield.fill", [.white, .systemOrange])
+            case (.medium, true): return ("xmark.shield", [.systemOrange])        // blocked: quieter outline
+            case (.high, true): return ("xmark.shield", [.systemRed])
+            case (.high, false): return ("exclamationmark.triangle.fill", [.white, .systemRed])   // act now: loudest
             }
         }()
-        var image = NSImage(systemSymbolName: engine.isRunning ? "shield.lefthalf.filled" : symbol,
-                            accessibilityDescription: "HopperSafe")
-        if let color, let img = image?.withSymbolConfiguration(.init(paletteColors: [color])) {
+        var image = NSImage(systemSymbolName: symbol, accessibilityDescription: "HopperSafe")
+        if let palette, let img = image?.withSymbolConfiguration(.init(paletteColors: palette)) {
             image = img
             image?.isTemplate = false
         } else {
@@ -152,16 +192,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         button.image = image
         button.imagePosition = .imageLeading
-        button.title = (settings.showScoreInMenuBar && a != nil) ? " \(a!.score)" : ""
-        button.toolTip = a.map { "HopperSafe: \($0.level.label) (\($0.score)/100)" } ?? "HopperSafe: not checked yet"
+        button.title = (settings.showScoreInMenuBar && shown != nil) ? " \(shown!.score)" : ""
+        button.toolTip = shown.map {
+            "HopperSafe: \($0.level.label) (\($0.score)/100)"
+                + ($0.reduction > 0 ? " · AI services blocked (−\($0.reduction))" : "")
+        } ?? "HopperSafe: not checked yet"
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        blocker.reload(rulesDirectory: engine.loaded?.directory)
+        updateStatusItem()
         menu.addItem(disabled("HopperSafe", bold: true))
         menu.addItem(riskMenuItem())
         if let a = engine.latest { menu.addItem(disabled(resultSummary(a))) }
-        blocker.reload(rulesDirectory: engine.loaded?.directory)
         menu.addItem(disabled(blockingSummary()))
         if settings.isSnoozed, let until = settings.snoozedUntil {
             menu.addItem(disabled("Warnings Snoozed Until \(until.formatted(date: .omitted, time: .shortened))"))
@@ -170,7 +214,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         menu.addItem(rulesMenuItem())
-        menu.addItem(blockingMenuItem())
 
         let auto = NSMenuItem(title: "Automatic Checks", action: nil, keyEquivalent: "")
         let sub = NSMenu()
@@ -183,6 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sub.addItem(toggle("Every \(settings.intervalMinutes) Minutes", settings.periodic, #selector(togglePeriodic)))
         auto.submenu = sub
         menu.addItem(auto)
+        menu.addItem(blockingMenuItem())
 
         if settings.isSnoozed {
             menu.addItem(action("Resume Warnings", #selector(unsnooze)))
@@ -203,9 +247,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// "● Risk: Low (18/100)" with a submenu: Check Now…, Show Report…, last check time and next scheduled check.
     private func riskMenuItem() -> NSMenuItem {
         let a = engine.latest
-        let item = NSMenuItem(title: a.map { "Risk: \($0.level.name) (\($0.score)/100)" } ?? "Risk: Not Checked Yet",
+        let shown = a.map { blocker.effective($0) }
+        let item = NSMenuItem(title: shown.map { "Risk: \($0.level.name) (\($0.score)/100)" } ?? "Risk: Not Checked Yet",
                               action: nil, keyEquivalent: "")
-        if let a { item.image = levelDot(a.level) }
+        if let shown { item.image = levelDot(shown.level) }
         let sub = NSMenu()
         let run = NSMenuItem(title: engine.isRunning ? "Checking…" : "Check Now…",
                              action: engine.isRunning ? nil : #selector(checkNow), keyEquivalent: "r")
@@ -214,6 +259,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sub.addItem(action("Show Report…", #selector(showReportWindow)))
         sub.addItem(.separator())
         sub.addItem(disabled(a.map { "Last Checked: \(relative($0.date)) (\($0.trigger.title))" } ?? "Last Checked: Never"))
+        if let a, let shown, shown.reduction > 0 {
+            sub.addItem(disabled("Environment Score: \(a.score) · −\(shown.reduction) While Blocked"))
+        }
         if let next = triggers?.nextScheduledCheck {
             sub.addItem(disabled("Next Check: \(relative(next))"))
         }
@@ -423,6 +471,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !services.isEmpty else { return }
         do {
             try blocker.block(services)
+            updateStatusItem()
             notifyDone("AI Services Blocked",
                        "\(Blocker.list(services.map(\.name))) can no longer be reached from this Mac. Apps that are already connected may keep working until you quit and reopen them.")
         } catch is CancellationError {
@@ -434,6 +483,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func performUnblock() {
         do {
             try blocker.unblock()
+            updateStatusItem()
             notifyDone("AI Services Unblocked", "HopperSafe removed its entries from /etc/hosts and its firewall rules.")
         } catch is CancellationError {
         } catch {

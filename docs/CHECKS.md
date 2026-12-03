@@ -33,13 +33,13 @@ Detection Rules  ▸                    ✓ Preferred Languages      ⚠︎
                                       Refresh and Check Now…
                                       Version 4 (Bundled)
                                       Last Updated: Today at 16:31
+Automatic Checks ▸
 AI Service Blocker ▸                 ✓ Anthropic (Claude)       Blocked   (checked = included in Block All…)
                                       ✓ OpenAI (ChatGPT, Codex)  Blocked
                                         xAI (Grok)
                                       Block All…
                                       Unblock All…
                                       ✓ Offer to Block When at Risk
-Automatic Checks ▸
 Settings…                        ⌘,
 Check for Updates…
 Quit HopperSafe                  ⌘Q
@@ -50,6 +50,9 @@ Quit HopperSafe                  ⌘Q
   what the check means (`description`), how to lower it (`advice`, shown for flagged checks only), points, weight and run time.
   It updates while checks run and has **Check Again** and **Settings…** buttons. **Check Now** opens it too.
 - Automatic checks that cross the warning threshold show a popup with the top risks. Its **Show Details…** button opens the report window.
+- Menu bar icon: outline shield with a check when low; orange shield with a white ! at medium; red warning
+  triangle with a white ! at high. While the blocker is on, medium and high show a quieter outline shield with ✕
+  (orange or red).
 - The AI Service Blocker submenu is built from `blocklist.json`; see below.
 - `HopperSafe --dump-menu` prints the menu as text (for debugging).
 
@@ -78,6 +81,10 @@ stray request from an unsupported region never reaches the account. It is a Mac-
   Block All… again). Apps that are already connected keep their connection until they reconnect or restart.
   Browsers with their own DNS-over-HTTPS and apps that connect to raw IPs bypass `/etc/hosts`. Wildcard subdomains
   (`*.claudeusercontent.com`, `*.oaistatsig.com`) can't be listed in a hosts file.
+- **Risk while blocked:** the shown risk (menu, menu bar score, report, warnings) is the environment score minus
+  `riskReduction` points from `blocklist.json` (default 30), e.g. 72 → 42 (Medium). The Risk submenu shows the
+  environment score and the reduction. Whether the risk is really gone (the unblock offer) is always decided
+  on the environment score, so blocking never triggers its own unblock offer.
 - `HopperSafe --block-plan [service-id …]` prints the exact root script Block All… would run, without running it.
 
 ## Scoring

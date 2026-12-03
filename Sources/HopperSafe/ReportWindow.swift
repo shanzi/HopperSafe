@@ -41,7 +41,7 @@ final class ReportWindowController: NSObject, WKScriptMessageHandler, WKNavigati
         window = w
 
         // Any engine or settings change (new results, updated check set, toggled checks).
-        engine.objectWillChange.merge(with: settings.objectWillChange)
+        engine.objectWillChange.merge(with: settings.objectWillChange, Blocker.shared.objectWillChange)
             .debounce(for: .milliseconds(150), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self, self.window?.isVisible == true else { return }
@@ -109,9 +109,10 @@ enum ReportHTML {
         for (c, r) in ran { rows.append(row(def: c, result: r, enabled: settings.isEnabled(c), totalWeight: totalWeight)) }
         for c in notRun { rows.append(row(def: c, result: nil, enabled: settings.isEnabled(c), totalWeight: totalWeight)) }
 
-        let level = a?.level
+        let shown = a.map { Blocker.shared.effective($0) }
+        let level = shown?.level
         let levelClass = level.map { ["low", "medium", "high"][$0.rawValue] } ?? "none"
-        let scoreText = a.map { "\($0.score)" } ?? "–"
+        let scoreText = shown.map { "\($0.score)" } ?? "–"
         let headline = level?.label ?? "Not checked yet"
         let meta: String = {
             guard let a else { return "Run a check to see results." }
@@ -127,6 +128,9 @@ enum ReportHTML {
                 : "Overall risk is low. The flagged checks below are minor but worth a look."
             case nil: return ""
             }
+        }() + {
+            guard let a, let shown, shown.reduction > 0 else { return "" }
+            return " AI services are blocked on this Mac, so the risk is lowered by \(shown.reduction) points from the environment score of \(a.score)."
         }()
         let runLabel = engine.isRunning ? "Checking…" : "Check Again"
         let errorBanner = engine.lastError.map { "<div class=\"banner\">\(esc($0))</div>" } ?? ""

@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "name": "HopperSafe Built-in Checks",
   "checks": [
     {
@@ -106,6 +106,6 @@
   ],
   "blocklist": {
     "file": "blocklist.json",
-    "sha256": "0cb99b162f46156f5103acd16b921600400754c1c79915dd19b290c1020e008a"
+    "sha256": "de8dee69c0b3fd39e4b2bf14600f1f6c0c306e9f7796c560bdb2c1463dfbdd1a"
   }
 }

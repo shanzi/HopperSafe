@@ -18,6 +18,8 @@ struct BlockService: Codable, Identifiable, Hashable {
 struct Blocklist: Codable {
     var version: Int?
     var updated: String?
+    /// Points taken off the displayed risk score while services are blocked (default 30).
+    var riskReduction: Int?
     var services: [BlockService]
 }
 
@@ -72,7 +74,22 @@ final class Blocker: ObservableObject {
     @Published private(set) var activeIPRanges: [String] = []
     @Published private(set) var isWorking = false
 
-    var isBlocking: Bool { !blockedServices.isEmpty || !activeIPRanges.isEmpty }
+    var isBlocking: Bool { simulateBlocking || !blockedServices.isEmpty || !activeIPRanges.isEmpty }
+    /// Debug (`--simulate-warning --blocked`): pretend the blocker is on without touching the system.
+    var simulateBlocking = false
+
+    static let defaultRiskReduction = 30
+
+    /// Points taken off the environment score right now (0 when nothing is blocked).
+    var riskReduction: Int { isBlocking ? max(0, blocklist?.riskReduction ?? Self.defaultRiskReduction) : 0 }
+
+    /// The risk shown to the user: the environment score minus `riskReduction` while the blocker is on.
+    /// Decisions about whether the environment itself is still risky (the unblock offer) use the raw score.
+    func effective(_ a: Assessment) -> (score: Int, level: RiskLevel, reduction: Int) {
+        let r = min(riskReduction, a.score)
+        let score = a.score - r
+        return (score, RiskLevel(score: score), r)
+    }
     var services: [BlockService] { blocklist?.services ?? [] }
 
     private static var stateURL: URL { CheckStore.appSupport.appendingPathComponent("block-state.json") }
