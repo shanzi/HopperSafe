@@ -86,9 +86,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func runCheck(_ trigger: Trigger) {
         Task { @MainActor in
+            // Look up the latest app release as the check starts; any failure is ignored. A new version
+            // is offered after the check, so its dialog doesn't stack with a risk warning.
+            let releaseLookup: Task<UpdateStatus, Never>? =
+                settings.checkReleaseBeforeCheck && !simulating ? Task { await UpdateStatus.fetch() } : nil
             await engine.run(trigger: trigger)
             updateStatusItem()
+            if let status = await releaseLookup?.value { offerUpdateIfNew(status) }
         }
+    }
+
+    /// Offers a release found by the automatic lookup, at most once a day per version.
+    private func offerUpdateIfNew(_ status: UpdateStatus) {
+        guard !status.failed, let r = status.release, !installingUpdate, !checkingUpdates, !alertShowing else { return }
+        if d.string(forKey: "lastOfferedUpdate") == r.version,
+           let at = d.object(forKey: "lastOfferedUpdateAt") as? Date, Date().timeIntervalSince(at) < 86_400 { return }
+        d.set(r.version, forKey: "lastOfferedUpdate")
+        d.set(Date(), forKey: "lastOfferedUpdateAt")
+        alertShowing = true
+        defer { alertShowing = false }
+        presentUpdateAlert(status)
     }
 
     private func handle(_ a: Assessment) {
@@ -238,6 +255,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sub.addItem(toggle("Launch at Login", settings.launchAtLogin, #selector(toggleLogin)))
         sub.addItem(.separator())
         sub.addItem(toggle("Every \(settings.intervalMinutes) Minutes", settings.periodic, #selector(togglePeriodic)))
+        sub.addItem(.separator())
+        sub.addItem(toggle("Look for App Updates with Each Check", settings.checkReleaseBeforeCheck, #selector(toggleReleaseCheck)))
         auto.submenu = sub
         menu.addItem(auto)
         menu.addItem(blockingMenuItem())
@@ -463,6 +482,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleLaunch() { settings.onLaunch.toggle() }
     @objc private func toggleLogin() { settings.launchAtLogin.toggle() }
     @objc private func togglePeriodic() { settings.periodic.toggle() }
+    @objc private func toggleReleaseCheck() { settings.checkReleaseBeforeCheck.toggle() }
     @objc private func unsnooze() { settings.snoozedUntil = nil }
     @objc private func toggleOfferBlocking() { settings.offerBlocking.toggle() }
     @objc private func blockAll() { performBlock() }
@@ -530,36 +550,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task { @MainActor in
             let status = await UpdateStatus.fetch()
             checkingUpdates = false
-            let alert = NSAlert()
-            alert.informativeText = status.message
-            var actions: [() -> Void] = []
-            if let r = status.release {
-                alert.messageText = "Update Available"
-                if r.isInstallable {
-                    alert.informativeText += "\n\nThe update is checked against the HopperSafe release key and tested before it replaces this app. If it doesn’t start, this version is restored."
-                    alert.addButton(withTitle: "Install and Relaunch")
-                    actions.append { [weak self] in self?.installUpdate(r) }
-                    alert.addButton(withTitle: "Release Notes…")
-                    actions.append { NSWorkspace.shared.open(r.url) }
-                } else {
-                    alert.informativeText += "\n\nThis release can’t be installed from the app. Download it from the release page."
-                    alert.addButton(withTitle: "Download…")
-                    actions.append { NSWorkspace.shared.open(r.url) }
-                }
-                alert.addButton(withTitle: "Later")
-            } else {
-                alert.messageText = "You’re Up to Date"
-                alert.addButton(withTitle: "OK")
-                actions.append {}
-                if let prev = AppUpdater.previousVersion, prev != AppUpdates.currentVersion {
-                    alert.addButton(withTitle: "Revert to \(prev)…")
-                    actions.append { [weak self] in self?.confirmRevert(prev) }
-                }
-            }
-            NSApp.activate(ignoringOtherApps: true)
-            let index = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-            if actions.indices.contains(index) { actions[index]() }
+            presentUpdateAlert(status)
         }
+    }
+
+    /// "Update Available" (install, release notes, later) or "You're Up to Date" (with revert, if possible).
+    private func presentUpdateAlert(_ status: UpdateStatus) {
+        let alert = NSAlert()
+        alert.informativeText = status.message
+        var actions: [() -> Void] = []
+        if let r = status.release {
+            alert.messageText = "Update Available"
+            if r.isInstallable {
+                alert.informativeText += "\n\nThe update is checked against the HopperSafe release key and tested before it replaces this app. If it doesn’t start, this version is restored."
+                alert.addButton(withTitle: "Install and Relaunch")
+                actions.append { [weak self] in self?.installUpdate(r) }
+                alert.addButton(withTitle: "Release Notes…")
+                actions.append { NSWorkspace.shared.open(r.url) }
+            } else {
+                alert.informativeText += "\n\nThis release can’t be installed from the app. Download it from the release page."
+                alert.addButton(withTitle: "Download…")
+                actions.append { NSWorkspace.shared.open(r.url) }
+            }
+            alert.addButton(withTitle: "Later")
+        } else if status.failed {
+            alert.messageText = "Couldn’t Check for Updates"
+            alert.addButton(withTitle: "OK")
+        } else {
+            alert.messageText = "You’re Up to Date"
+            alert.addButton(withTitle: "OK")
+            actions.append {}
+            if let prev = AppUpdater.previousVersion, prev != AppUpdates.currentVersion {
+                alert.addButton(withTitle: "Revert to \(prev)…")
+                actions.append { [weak self] in self?.confirmRevert(prev) }
+            }
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        let index = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        if actions.indices.contains(index) { actions[index]() }
     }
 
     private func installUpdate(_ release: ReleaseInfo) {

@@ -73,6 +73,8 @@ struct UpdateStatus {
     var message: String
     /// A newer release, if there is one.
     var release: ReleaseInfo?
+    /// The lookup itself failed (offline, GitHub error); automatic lookups ignore it.
+    var failed = false
 
     static func fetch() async -> UpdateStatus {
         let current = AppUpdates.currentVersion
@@ -85,7 +87,7 @@ struct UpdateStatus {
             }
             return UpdateStatus(message: "HopperSafe \(r.version) is available. You have \(current).", release: r)
         } catch {
-            return UpdateStatus(message: "Couldn’t check for updates: \(error.localizedDescription)")
+            return UpdateStatus(message: "Couldn’t check for updates: \(error.localizedDescription)", failed: true)
         }
     }
 }

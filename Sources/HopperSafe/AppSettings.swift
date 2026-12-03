@@ -32,6 +32,9 @@ final class AppSettings: ObservableObject {
     /// Offer to block the selected AI services when a warning shows, and to unblock once the risk is gone.
     @Published var offerBlocking: Bool { didSet { d.set(offerBlocking, forKey: "offerBlocking") } }
 
+    /// Look for a newer app release on GitHub whenever a check runs (failures are ignored).
+    @Published var checkReleaseBeforeCheck: Bool { didSet { d.set(checkReleaseBeforeCheck, forKey: "checkReleaseBeforeCheck") } }
+
     @Published var snoozedUntil: Date? { didSet { d.set(snoozedUntil, forKey: "snoozedUntil") } }
 
     @Published var launchAtLogin: Bool {
@@ -54,7 +57,7 @@ final class AppSettings: ObservableObject {
             "onNetworkChange": true, "onWake": true, "onUnlock": false, "onLaunch": true,
             "periodic": true, "intervalMinutes": 30,
             "alertThreshold": RiskLevel.medium.rawValue, "alertPolicy": AlertPolicy.onWorsen.rawValue,
-            "showScoreInMenuBar": true, "offerBlocking": true,
+            "showScoreInMenuBar": true, "offerBlocking": true, "checkReleaseBeforeCheck": true,
         ])
         onNetworkChange = d.bool(forKey: "onNetworkChange")
         onWake = d.bool(forKey: "onWake")
@@ -68,6 +71,7 @@ final class AppSettings: ObservableObject {
         checkOverrides = (d.dictionary(forKey: "checkOverrides") as? [String: Bool]) ?? [:]
         blockSelection = (d.dictionary(forKey: "blockSelection") as? [String: Bool]) ?? [:]
         offerBlocking = d.bool(forKey: "offerBlocking")
+        checkReleaseBeforeCheck = d.bool(forKey: "checkReleaseBeforeCheck")
         snoozedUntil = d.object(forKey: "snoozedUntil") as? Date
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }

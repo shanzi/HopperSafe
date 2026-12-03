@@ -179,6 +179,10 @@ For a newer, signed release it offers **Install and Relaunch**:
 5. A helper swaps the bundles and opens the new version. If it doesn't report a successful launch within 30 seconds,
    the helper restores the old app and reopens it with an "Update Rolled Back" notice (log: `.../HopperSafe/update.log`).
 
+**Look for App Updates with Each Check** (Automatic Checks submenu and Settings, on by default) asks GitHub for the
+latest release whenever a check runs. A newer version is offered with the same dialog after the check finishes,
+at most once a day per version. If the lookup fails (offline, GitHub down, rate limit), nothing is shown.
+
 When you're up to date, the same dialog offers **Revert to X…** to go back to the version kept from the last update.
 Releases without a `.sig` (0.2.0 and earlier) can only be downloaded from the release page.
 
