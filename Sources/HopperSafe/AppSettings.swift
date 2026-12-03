@@ -56,6 +56,11 @@ final class AppSettings: ObservableObject {
     /// Per-check enable overrides, keyed by check id.
     @Published private var checkOverrides: [String: Bool] { didSet { d.set(checkOverrides, forKey: "checkOverrides") } }
 
+    /// Per-service blocking selection overrides, keyed by blocklist service id.
+    @Published private var blockSelection: [String: Bool] { didSet { d.set(blockSelection, forKey: "blockSelection") } }
+    /// Offer to block the selected AI services when a warning shows, and to unblock once the risk is gone.
+    @Published var offerBlocking: Bool { didSet { d.set(offerBlocking, forKey: "offerBlocking") } }
+
     @Published var snoozedUntil: Date? { didSet { d.set(snoozedUntil, forKey: "snoozedUntil") } }
 
     @Published var launchAtLogin: Bool {
@@ -78,7 +83,7 @@ final class AppSettings: ObservableObject {
             "onNetworkChange": true, "onWake": true, "onUnlock": false, "onLaunch": true,
             "periodic": true, "intervalMinutes": 30,
             "alertThreshold": RiskLevel.medium.rawValue, "alertPolicy": AlertPolicy.onWorsen.rawValue,
-            "showScoreInMenuBar": true,
+            "showScoreInMenuBar": true, "offerBlocking": true,
             "updatePolicy": UpdatePolicy.daily.rawValue, "updateURL": CheckStore.defaultUpdateURL,
         ])
         onNetworkChange = d.bool(forKey: "onNetworkChange")
@@ -93,6 +98,8 @@ final class AppSettings: ObservableObject {
         updatePolicy = UpdatePolicy(rawValue: d.string(forKey: "updatePolicy") ?? "") ?? .daily
         updateURL = d.string(forKey: "updateURL") ?? CheckStore.defaultUpdateURL
         checkOverrides = (d.dictionary(forKey: "checkOverrides") as? [String: Bool]) ?? [:]
+        blockSelection = (d.dictionary(forKey: "blockSelection") as? [String: Bool]) ?? [:]
+        offerBlocking = d.bool(forKey: "offerBlocking")
         snoozedUntil = d.object(forKey: "snoozedUntil") as? Date
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
@@ -103,6 +110,14 @@ final class AppSettings: ObservableObject {
 
     func setEnabled(_ check: CheckDefinition, _ on: Bool) {
         checkOverrides[check.id] = on
+    }
+
+    func isSelected(_ service: BlockService) -> Bool {
+        blockSelection[service.id] ?? (service.defaultSelected ?? false)
+    }
+
+    func setSelected(_ service: BlockService, _ on: Bool) {
+        blockSelection[service.id] = on
     }
 
     var updateIsDue: Bool {

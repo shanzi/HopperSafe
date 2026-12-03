@@ -26,6 +26,13 @@ for check in manifest["checks"]:
         changed.append(check["id"])
         check["sha256"] = digest
 
+bl = manifest.get("blocklist")
+if bl:
+    digest = hashlib.sha256((root / bl["file"]).read_bytes()).hexdigest()
+    if bl.get("sha256") != digest:
+        changed.append("blocklist")
+        bl["sha256"] = digest
+
 def committed_manifest():
     try:
         out = subprocess.run(["git", "show", "HEAD:checks/manifest.json"], cwd=root,

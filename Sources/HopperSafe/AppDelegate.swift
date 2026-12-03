@@ -5,6 +5,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let engine = CheckEngine.shared
     private let settings = AppSettings.shared
+    private let blocker = Blocker.shared
     private var statusItem: NSStatusItem!
     private var triggers: TriggerManager!
     private var settingsWindow: NSWindow?
@@ -52,7 +53,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if a.trigger == .manual { return }   // the report window shows manual results live
 
         guard a.level >= settings.alertThreshold else {
+            let wasRisky = lastAlertedLevel != nil
             lastAlertedLevel = nil          // back to safe: next rise warns again
+            blocker.refreshState()
+            if wasRisky, settings.offerBlocking, blocker.isBlocking { offerUnblock(a) }
             return
         }
         guard !settings.isSnoozed else { return }
@@ -85,17 +89,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         Checked \(a.date.formatted(date: .omitted, time: .shortened)) · trigger: \(a.trigger.label)
         """
+        blocker.refreshState()
+        let toBlock = selectedServices.filter { !blocker.blockedServices.contains($0.id) }
+        let offer = settings.offerBlocking && !toBlock.isEmpty
+        if offer {
+            alert.informativeText += "\n\nHopperSafe can block \(Blocker.list(toBlock.map(\.name))) on this Mac until the environment is safe again, so nothing reaches them from here by accident."
+        }
+        var actions: [() -> Void] = []
+        if offer {
+            alert.addButton(withTitle: "Block AI Services…")
+            actions.append { [weak self] in self?.performBlock() }
+        }
         alert.addButton(withTitle: "Show Details…")
+        actions.append { [weak self] in self?.report.show() }
         alert.addButton(withTitle: "OK")
+        actions.append {}
         alert.addButton(withTitle: "Snooze 4 Hours")
+        actions.append { [weak self] in self?.settings.snoozedUntil = Date().addingTimeInterval(4 * 3600) }
 
         NSApp.activate(ignoringOtherApps: true)
         alert.window.level = .floating
-        switch alert.runModal() {
-        case .alertFirstButtonReturn: report.show()
-        case .alertThirdButtonReturn: settings.snoozedUntil = Date().addingTimeInterval(4 * 3600)
-        default: break
-        }
+        let index = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        if actions.indices.contains(index) { actions[index]() }
+    }
+
+    /// After an automatic check finds the environment safe again while services are still blocked.
+    private func offerUnblock(_ a: Assessment) {
+        guard !alertShowing else { return }
+        alertShowing = true
+        defer { alertShowing = false }
+        let names = blocker.services.filter { blocker.blockedServices.contains($0.id) }.map(\.name)
+        let alert = NSAlert()
+        alert.messageText = "\(a.level.label) environment — \(a.score)/100"
+        alert.informativeText = "The risk signals are gone. \(names.isEmpty ? "AI services are" : Blocker.list(names) + (names.count == 1 ? " is" : " are")) still blocked on this Mac."
+        alert.addButton(withTitle: "Unblock All…")
+        alert.addButton(withTitle: "Keep Blocked")
+        NSApp.activate(ignoringOtherApps: true)
+        alert.window.level = .floating
+        if alert.runModal() == .alertFirstButtonReturn { performUnblock() }
     }
 
     // MARK: - Status item
@@ -137,6 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         menu.addItem(rulesMenuItem())
+        menu.addItem(blockingMenuItem())
 
         let auto = NSMenuItem(title: "Automatic Checks", action: nil, keyEquivalent: "")
         let sub = NSMenu()
@@ -262,6 +294,75 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return item
     }
 
+    /// "AI Service Blocking" submenu: services to block (checked = included), Block All… / Unblock All…,
+    /// the offer toggle and the current state. Status column shows which services are blocked now.
+    private func blockingMenuItem() -> NSMenuItem {
+        blocker.reload(rulesDirectory: engine.loaded?.directory)
+        let item = NSMenuItem(title: "AI Service Blocking", action: nil, keyEquivalent: "")
+        if blocker.isBlocking {
+            let img = NSImage(systemSymbolName: "nosign", accessibilityDescription: "Blocking")?
+                .withSymbolConfiguration(.init(pointSize: 11, weight: .regular).applying(.init(paletteColors: [.systemRed])))
+            img?.isTemplate = false
+            item.image = img
+        }
+        let sub = NSMenu()
+        let services = blocker.services
+
+        let font = NSFont.menuFont(ofSize: 0)
+        let nameWidth = services.map { ($0.name as NSString).size(withAttributes: [.font: font]).width }.max() ?? 120
+        let para = NSMutableParagraphStyle()
+        para.tabStops = [NSTextTab(textAlignment: .right, location: ceil(nameWidth) + 72)]
+
+        for s in services {
+            let mi = toggle(s.name, settings.isSelected(s), #selector(toggleBlockService(_:)))
+            let title = NSMutableAttributedString(string: s.name, attributes: [.font: font, .paragraphStyle: para])
+            if blocker.blockedServices.contains(s.id) {
+                title.append(NSAttributedString(string: "\tBlocked", attributes: [
+                    .font: font, .foregroundColor: NSColor.systemRed, .paragraphStyle: para,
+                ]))
+            }
+            mi.attributedTitle = title
+            mi.representedObject = s.id
+            var tip = [s.description ?? "", "\(s.domains.count) domains"]
+            if let r = s.ipRanges, !r.isEmpty { tip.append("IP ranges: " + r.joined(separator: ", ")) }
+            mi.toolTip = tip.filter { !$0.isEmpty }.joined(separator: "\n")
+            sub.addItem(mi)
+        }
+        if services.isEmpty { sub.addItem(disabled("No Blocklist Available")) }
+
+        sub.addItem(.separator())
+        let busy = blocker.isWorking
+        let blockAll = action("Block All…", #selector(blockAll))
+        blockAll.toolTip = "Blocks every checked service (asks for your administrator password)."
+        if busy || selectedServices.isEmpty { blockAll.action = nil }
+        sub.addItem(blockAll)
+        let unblockAll = action("Unblock All…", #selector(unblockAll))
+        if busy || !blocker.isBlocking { unblockAll.action = nil }
+        sub.addItem(unblockAll)
+        sub.addItem(.separator())
+        sub.addItem(toggle("Offer to Block When at Risk", settings.offerBlocking, #selector(toggleOfferBlocking)))
+        sub.addItem(.separator())
+        sub.addItem(disabled(blockingSummary()))
+        if blocker.isBlocking, Set(selectedServices.map(\.id)) != blocker.blockedServices {
+            sub.addItem(disabled("Selection Changed: Choose Block All… to Apply"))
+        }
+        item.submenu = sub
+        return item
+    }
+
+    private var selectedServices: [BlockService] { blocker.services.filter { settings.isSelected($0) } }
+
+    /// "Blocking 3 Services · 49 Domains · 3 IP Ranges" or "Nothing Blocked".
+    private func blockingSummary() -> String {
+        guard blocker.isBlocking else { return "Nothing Blocked" }
+        let n = blocker.blockedServices.count
+        var parts = ["Blocking \(n) \(n == 1 ? "Service" : "Services")",
+                     "\(blocker.blockedDomainCount) \(blocker.blockedDomainCount == 1 ? "Domain" : "Domains")"]
+        let r = blocker.activeIPRanges.count
+        if r > 0 { parts.append("\(r) IP \(r == 1 ? "Range" : "Ranges")") }
+        return parts.joined(separator: " · ")
+    }
+
     private func levelDot(_ level: RiskLevel) -> NSImage? {
         let color: NSColor = [.systemGreen, .systemOrange, .systemRed][level.rawValue]
         let img = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: level.name)?
@@ -312,6 +413,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleLogin() { settings.launchAtLogin.toggle() }
     @objc private func togglePeriodic() { settings.periodic.toggle() }
     @objc private func unsnooze() { settings.snoozedUntil = nil }
+    @objc private func toggleOfferBlocking() { settings.offerBlocking.toggle() }
+    @objc private func blockAll() { performBlock() }
+    @objc private func unblockAll() { performUnblock() }
+
+    @objc private func toggleBlockService(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String,
+              let s = blocker.services.first(where: { $0.id == id }) else { return }
+        settings.setSelected(s, !settings.isSelected(s))
+    }
+
+    /// Blocks the checked services. The system shows its administrator prompt.
+    private func performBlock() {
+        let services = selectedServices
+        guard !services.isEmpty else { return }
+        do {
+            try blocker.block(services)
+            notifyDone("AI Services Blocked",
+                       "\(Blocker.list(services.map(\.name))) can no longer be reached from this Mac. Apps that are already connected may keep working until you quit and reopen them.")
+        } catch is CancellationError {
+        } catch {
+            showError("Couldn’t Block AI Services", error)
+        }
+    }
+
+    private func performUnblock() {
+        do {
+            try blocker.unblock()
+            notifyDone("AI Services Unblocked", "HopperSafe removed its entries from /etc/hosts and its firewall rules.")
+        } catch is CancellationError {
+        } catch {
+            showError("Couldn’t Unblock AI Services", error)
+        }
+    }
+
+    private func notifyDone(_ title: String, _ text: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
+
+    private func showError(_ title: String, _ error: Error) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = error.localizedDescription
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
 
     @objc private func toggleCheck(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String,

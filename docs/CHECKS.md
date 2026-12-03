@@ -30,8 +30,15 @@ HopperSafe
 Detection Rules  ▸                    ✓ Preferred Languages      ⚠︎
                                       ✓ System Time Zone         ○    (sorted by score; click to turn on/off)
                                       Refresh and Check Now…
-                                      Version 3 (Bundled)
+                                      Version 4 (Bundled)
                                       Last Updated: Today at 16:31
+⊘ AI Service Blocking ▸               ✓ Anthropic (Claude)       Blocked   (checked = included in Block All…)
+                                      ✓ OpenAI (ChatGPT, Codex)  Blocked
+                                        xAI (Grok)
+                                      Block All…
+                                      Unblock All…
+                                      ✓ Offer to Block When at Risk
+                                      Blocking 2 Services · 39 Domains · 3 IP Ranges
 Automatic Checks ▸
 Settings…                        ⌘,
 Check for Updates…
@@ -43,9 +50,35 @@ Quit HopperSafe                  ⌘Q
   what the check means (`description`), how to lower it (`advice`, shown for flagged checks only), points, weight and run time.
   It updates while checks run and has **Check Again** and **Settings…** buttons. **Check Now** opens it too.
 - Automatic checks that cross the warning threshold show a popup with the top risks. Its **Show Details…** button opens the report window.
+- The AI Service Blocking submenu is built from `blocklist.json`; see below.
 - `HopperSafe --dump-menu` prints the menu as text (for debugging).
 
 `--check` exits with 0 (low), 1 (medium) or 2 (high).
+
+## AI service blocking
+
+When the environment looks risky, HopperSafe can stop this Mac from reaching AI services at all, so a
+stray request from an unsupported region never reaches the account. It is a Mac-wide switch, not a per-app rule.
+
+- **Services** come from `checks/blocklist.json` (Anthropic, OpenAI, Google Gemini, xAI, GitHub Copilot, Cursor,
+  Perplexity). It ships with the detection rules, is listed in `manifest.json` with a sha256 and updates with them.
+  Anthropic, OpenAI and Gemini are checked by default.
+- **Block All…** blocks every checked service. It asks for an administrator password (system prompt) and then:
+  - adds `0.0.0.0` / `::` entries for each domain to `/etc/hosts` between `# BEGIN HopperSafe` and `# END HopperSafe`
+    (the first time, the original is saved as `/etc/hosts.hoppersafe-backup`);
+  - for services that own their IP ranges (only Anthropic: 160.79.104.0/23, 153.61.224.0/22, 2607:6bc0::/48), loads a
+    pf table into the `com.apple/hoppersafe` anchor, which the stock `/etc/pf.conf` already evaluates, enables pf with a
+    reference token and kills open connections to those ranges. Services behind shared Cloudflare/Google/Azure
+    addresses are blocked by domain only, because blocking those IPs would break unrelated sites;
+  - flushes the DNS cache.
+- **Unblock All…** removes the hosts block and the pf anchor and releases the pf token.
+- **Offer to Block When at Risk**: the warning popup gets a **Block AI Services…** button for checked services that
+  aren't blocked yet. When a later automatic check finds the environment safe again, HopperSafe offers **Unblock All…**.
+- Limits: the hosts block survives restarts but the pf rules don't (the menu then counts domains only; choose
+  Block All… again). Apps that are already connected keep their connection until they reconnect or restart.
+  Browsers with their own DNS-over-HTTPS and apps that connect to raw IPs bypass `/etc/hosts`. Wildcard subdomains
+  (`*.claudeusercontent.com`, `*.oaistatsig.com`) can't be listed in a hosts file.
+- `HopperSafe --block-plan [service-id …]` prints the exact root script Block All… would run, without running it.
 
 ## Scoring
 

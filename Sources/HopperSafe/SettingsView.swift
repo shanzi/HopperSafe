@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var engine = CheckEngine.shared
+    @ObservedObject private var blocker = Blocker.shared
 
     var body: some View {
         Form {
@@ -29,6 +30,23 @@ struct SettingsView: View {
                     ForEach(AlertPolicy.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 Toggle("Show score in the menu bar", isOn: $settings.showScoreInMenuBar)
+            }
+
+            Section("AI service blocking") {
+                Toggle("Offer to block these services when a warning appears", isOn: $settings.offerBlocking)
+                ForEach(blocker.services) { service in
+                    Toggle(isOn: Binding(get: { settings.isSelected(service) },
+                                         set: { settings.setSelected(service, $0) })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(service.name + (blocker.blockedServices.contains(service.id) ? "  ·  blocked" : ""))
+                            Text((service.description ?? "") + "  \(service.domains.count) domains"
+                                 + ((service.ipRanges ?? []).isEmpty ? "" : ", \(service.ipRanges!.count) IP ranges") + ".")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Text("Blocking adds the services' domains to /etc/hosts and, where a service owns its addresses, firewall (pf) rules. It asks for your administrator password. Use Block All… and Unblock All… in the menu bar. Browsers with their own secure DNS can bypass /etc/hosts.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("Detection rules") {

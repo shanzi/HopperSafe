@@ -5,6 +5,14 @@ struct CheckManifest: Codable {
     var version: Int
     var name: String?
     var checks: [CheckDefinition]
+    /// Optional AI-service blocklist shipped with the rules (see Blocker).
+    var blocklist: ManifestFile?
+}
+
+/// A data file referenced by the manifest, verified like the scripts.
+struct ManifestFile: Codable, Hashable {
+    var file: String
+    var sha256: String
 }
 
 struct CheckDefinition: Codable, Identifiable, Hashable {

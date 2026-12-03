@@ -4,6 +4,7 @@ import AppKit
 //   HopperSafe --check [--all] [--html out.html]   run once, print a report, exit 0 low / 1 medium / 2 high
 //   HopperSafe --update [manifest-url]             fetch the latest checks (default: saved update URL)
 //   HopperSafe --check-updates                     compare app + rules versions with GitHub
+//   HopperSafe --block-plan [service-id …]          print the root script Block All… would run (runs nothing)
 // Without arguments it starts the menu bar app.
 let args = CommandLine.arguments
 
@@ -32,6 +33,26 @@ if args.contains("--check-updates") {      // same check as the "Check for Updat
         exit(s.hasUpdates ? 1 : 0)
     }
     dispatchMain()
+}
+
+if let i = args.firstIndex(of: "--block-plan") {
+    MainActor.assumeIsolated {
+        let blocker = Blocker.shared
+        let ids = Set(args[(i + 1)...].filter { !$0.hasPrefix("--") })
+        let services = blocker.services.filter { ids.isEmpty ? AppSettings.shared.isSelected($0) : ids.contains($0.id) }
+        do {
+            try Blocker.validate(blocker.services)
+            print("# Blocklist: \(blocker.services.count) services, all entries valid")
+            print("# Currently blocked: \(blocker.blockedServices.sorted().joined(separator: ", ").isEmpty ? "nothing" : blocker.blockedServices.sorted().joined(separator: ", "))")
+            print("# Selected: \(services.map(\.id).joined(separator: ", "))\n")
+            let ranges = Array(Set(services.flatMap { $0.ipRanges ?? [] })).sorted()
+            print(Blocker.blockScript(services, ranges: ranges, oldToken: nil))
+        } catch {
+            print("Invalid blocklist: \(error.localizedDescription)")
+            exit(1)
+        }
+    }
+    exit(0)
 }
 
 if args.contains("--dump-menu") {          // debug: print the status menu as text

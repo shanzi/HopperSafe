@@ -131,6 +131,23 @@ struct CheckStore {
             remote.checks[i].script = name
             remote.checks[i].sha256 = sha
         }
+        if let ref = remote.blocklist {
+            let sha = ref.sha256.lowercased()
+            var data: Data
+            if let old = active?.manifest.blocklist,
+               let local = try? Data(contentsOf: active!.directory.appendingPathComponent(old.file)),
+               sha256Hex(local) == sha {
+                data = local
+            } else {
+                let fileURL = try validated(URL(string: ref.file, relativeTo: manifestURL)?.absoluteURL, ref.file)
+                data = try await fetch(fileURL)
+                guard sha256Hex(data) == sha else { throw StoreError.hashMismatch("blocklist") }
+                changed.append("blocklist")
+            }
+            try data.write(to: staging.appendingPathComponent("blocklist.json"))
+            remote.blocklist = ManifestFile(file: "blocklist.json", sha256: sha)
+        }
+
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         try enc.encode(remote).write(to: staging.appendingPathComponent("manifest.json"))

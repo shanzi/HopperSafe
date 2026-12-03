@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "name": "HopperSafe Built-in Checks",
   "checks": [
     {
@@ -103,5 +103,9 @@
       "advice": "Connect from a network whose public IP is in a supported region and not a hosting/datacenter range.",
       "sha256": "1202275c13f7ec5ccdf496b9bace59f5bd79713a5defc9250d4a61023d149c50"
     }
-  ]
+  ],
+  "blocklist": {
+    "file": "blocklist.json",
+    "sha256": "0cb99b162f46156f5103acd16b921600400754c1c79915dd19b290c1020e008a"
+  }
 }

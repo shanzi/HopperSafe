@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "updated": "2026-12-03",
+  "sources": [
+    "https://platform.claude.com/docs/en/api/ip-addresses",
+    "https://code.claude.com/docs/en/network-config",
+    "https://help.openai.com/en/articles/9247338-network-recommendations-for-chatgpt-errors-on-web-and-apps",
+    "https://knowledge.workspace.google.com/admin/generative-ai/gemini-app/gemini-app-firewall-settings",
+    "https://developers.google.com/gemini-code-assist/docs/network-access",
+    "https://docs.x.ai/developers/regions",
+    "https://docs.github.com/en/copilot/reference/copilot-allowlist-reference",
+    "https://docs.grok.com/build/agents-window/enterprise/network-configuration",
+    "https://docs.perplexity.ai/guides/bots"
+  ],
+  "services": [
+    {
+      "id": "anthropic",
+      "name": "Anthropic (Claude)",
+      "description": "Claude web and desktop apps, Claude Code, the Anthropic API and console. Also blocks Anthropic's own IP ranges, so apps that connect by IP are stopped too.",
+      "defaultSelected": true,
+      "domains": [
+        "claude.ai", "www.claude.ai", "claude.com", "www.claude.com", "code.claude.com", "sso.claude.com",
+        "platform.claude.com", "support.claude.com", "downloads.claude.ai", "bridge.claudeusercontent.com",
+        "anthropic.com", "www.anthropic.com", "api.anthropic.com", "console.anthropic.com", "docs.anthropic.com",
+        "statsig.anthropic.com", "mcp-proxy.anthropic.com", "assets-proxy.anthropic.com"
+      ],
+      "ipRanges": ["160.79.104.0/23", "153.61.224.0/22", "2607:6bc0::/48"]
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI (ChatGPT, Codex)",
+      "description": "ChatGPT web and desktop apps, Codex CLI and app, the OpenAI API and sign-in. Domains only: OpenAI is served from shared Cloudflare addresses.",
+      "defaultSelected": true,
+      "domains": [
+        "chatgpt.com", "www.chatgpt.com", "ws.chatgpt.com", "ab.chatgpt.com", "cdn.oaistatic.com",
+        "files.oaiusercontent.com", "openai.com", "www.openai.com", "api.openai.com", "auth.openai.com",
+        "auth0.openai.com", "setup.auth.openai.com", "platform.openai.com", "cdn.platform.openai.com",
+        "chat.openai.com", "desktop.chat.openai.com", "ios.chat.openai.com", "android.chat.openai.com",
+        "tcr9i.chat.openai.com", "help.openai.com", "cdn.openaimerge.com"
+      ]
+    },
+    {
+      "id": "gemini",
+      "name": "Google Gemini",
+      "description": "Gemini app, AI Studio, the Gemini API, Gemini CLI / Code Assist and NotebookLM. Domains only; other Google services keep working.",
+      "defaultSelected": true,
+      "domains": [
+        "gemini.google.com", "bard.google.com", "aistudio.google.com", "makersuite.google.com", "ai.google.dev",
+        "generativelanguage.googleapis.com", "cloudcode-pa.googleapis.com", "alkalimakersuite-pa.clients6.google.com",
+        "geminicodeassist.google.com", "notebooklm.google.com"
+      ]
+    },
+    {
+      "id": "xai",
+      "name": "xAI (Grok)",
+      "description": "grok.com and the xAI API. Grok inside x.com is not blocked (it shares X's hosts).",
+      "defaultSelected": false,
+      "domains": [
+        "grok.com", "www.grok.com", "assets.grok.com", "docs.grok.com", "x.ai", "www.x.ai", "accounts.x.ai",
+        "api.x.ai", "us.api.x.ai", "us-east-1.api.x.ai", "us-west-1.api.x.ai", "eu-west-1.api.x.ai",
+        "management-api.x.ai", "console.x.ai", "docs.x.ai"
+      ]
+    },
+    {
+      "id": "copilot",
+      "name": "GitHub Copilot",
+      "description": "Copilot completions, chat and telemetry hosts. GitHub itself keeps working.",
+      "defaultSelected": false,
+      "domains": [
+        "api.githubcopilot.com", "api.individual.githubcopilot.com", "api.business.githubcopilot.com",
+        "api.enterprise.githubcopilot.com", "proxy.individual.githubcopilot.com", "proxy.business.githubcopilot.com",
+        "proxy.enterprise.githubcopilot.com", "telemetry.individual.githubcopilot.com",
+        "telemetry.business.githubcopilot.com", "telemetry.enterprise.githubcopilot.com",
+        "origin-tracker.individual.githubcopilot.com", "copilot-proxy.githubusercontent.com",
+        "origin-tracker.githubusercontent.com", "copilot-telemetry.githubusercontent.com", "copilot-reports.github.com",
+        "production-copilot-host.webpubsub.azure.com", "production-copilot-host-centralus.webpubsub.azure.com",
+        "production-copilot-host-centralus-02.webpubsub.azure.com", "production-copilot-host-eastasia.webpubsub.azure.com",
+        "production-copilot-host-austriaeast.webpubsub.azure.com", "production-copilot-host-westus.webpubsub.azure.com",
+        "production-copilot-host-westus3.webpubsub.azure.com"
+      ]
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "description": "Cursor's AI backend, sign-in and extension marketplace.",
+      "defaultSelected": false,
+      "domains": [
+        "cursor.com", "www.cursor.com", "api2.cursor.sh", "api3.cursor.sh", "api4.cursor.sh", "api5.cursor.sh",
+        "repo42.cursor.sh", "us-asia.gcpp.cursor.sh", "us-eu.gcpp.cursor.sh", "us-only.gcpp.cursor.sh",
+        "agent.api5.cursor.sh", "agentn.api5.cursor.sh", "agent.us.api5.cursor.sh", "agentn.us.api5.cursor.sh",
+        "agent.global.api5.cursor.sh", "agentn.global.api5.cursor.sh", "authenticate.cursor.sh",
+        "authenticator.cursor.sh", "authentication.cursor.sh", "prod.authentication.cursor.sh", "metrics.cursor.sh",
+        "marketplace.cursorapi.com"
+      ]
+    },
+    {
+      "id": "perplexity",
+      "name": "Perplexity",
+      "description": "perplexity.ai, its API and the Comet browser's backend.",
+      "defaultSelected": false,
+      "domains": [
+        "perplexity.ai", "www.perplexity.ai", "api.perplexity.ai", "docs.perplexity.ai", "labs.perplexity.ai",
+        "comet.perplexity.ai", "suggest.perplexity.ai", "hub-prod.perplexity.ai", "enterprise-prod.perplexity.ai",
+        "pplx.ai", "www.pplx.ai"
+      ]
+    }
+  ]
+}
