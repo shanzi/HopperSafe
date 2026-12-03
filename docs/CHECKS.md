@@ -14,6 +14,7 @@ swift run HopperSafe --check --all            # one-shot report in the terminal
 swift run HopperSafe --check-updates          # compare the app version with the latest GitHub release
 build/HopperSafe.app/Contents/MacOS/HopperSafe --self-test   # verify a built bundle (rules, hashes, blocklist, key)
 python3 scripts/update-manifest.py            # refresh sha256 + bump version after editing a check
+scripts/make-icon.sh                          # rebuild Resources/AppIcon.icns after editing Resources/AppIcon.svg
 swift run HopperSafe --check --html out.html  # also write the report page as HTML
 open build/HopperSafe.app --args --show-report  # start with the report window open
 ```

@@ -14,6 +14,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/rules"
 cp "$BIN" "$APP/Contents/MacOS/HopperSafe"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp rules/manifest.json rules/blocklist.json rules/*.sh "$APP/Contents/Resources/rules/"
 chmod +x "$APP/Contents/Resources/rules/"*.sh
 

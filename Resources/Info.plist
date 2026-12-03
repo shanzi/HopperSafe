@@ -6,6 +6,8 @@
 	<string>HopperSafe</string>
 	<key>CFBundleExecutable</key>
 	<string>HopperSafe</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>local.hoppersafe.HopperSafe</string>
 	<key>CFBundleName</key>

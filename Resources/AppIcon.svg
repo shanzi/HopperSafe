@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<!-- HopperSafe app icon source. Render with scripts/make-icon.sh (-> Resources/AppIcon.icns).
+     Drawn on a 140-unit tile placed on Apple's 1024 icon grid (824 px body, 100 px margin). -->
+<defs>
+<filter id="dropShadow" x="-10%" y="-10%" width="120%" height="125%">
+  <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.3"/>
+</filter>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FAFBFD"/><stop offset="0.6" stop-color="#EBEEF3"/><stop offset="1" stop-color="#D6DBE3"/></linearGradient>
+<radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.85"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+<linearGradient id="shield" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D4D7DC"/><stop offset="0.5" stop-color="#C2C6CD"/><stop offset="1" stop-color="#DCDFE3"/></linearGradient>
+<linearGradient id="arrL" gradientUnits="userSpaceOnUse" x1="48" y1="0" x2="15" y2="0"><stop offset="0" stop-color="#1B2A4A" stop-opacity="0"/><stop offset="0.55" stop-color="#1B2A4A" stop-opacity="0.85"/><stop offset="1" stop-color="#14213D"/></linearGradient>
+<linearGradient id="arrR" gradientUnits="userSpaceOnUse" x1="92" y1="0" x2="125" y2="0"><stop offset="0" stop-color="#1B2A4A" stop-opacity="0"/><stop offset="0.55" stop-color="#1B2A4A" stop-opacity="0.85"/><stop offset="1" stop-color="#14213D"/></linearGradient>
+<radialGradient id="ground" cx="0.5" cy="0.08" r="0.95"><stop offset="0" stop-color="#C9CDD3"/><stop offset="0.25" stop-color="#A9AEB6"/><stop offset="0.6" stop-color="#868C95"/><stop offset="1" stop-color="#5E646E"/></radialGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.35" stop-color="#fff" stop-opacity="0.7"/><stop offset="0.5" stop-color="#fff" stop-opacity="1"/><stop offset="0.65" stop-color="#fff" stop-opacity="0.7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="gloss" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff" stop-opacity="0.6"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="0" y1="111" x2="0" y2="138"><stop offset="0" stop-color="#fff" stop-opacity="0.38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<mask id="reflMask" maskUnits="userSpaceOnUse" x="0" y="100" width="140" height="40"><rect x="0" y="100" width="140" height="40" fill="url(#fade)"/></mask>
+<clipPath id="groundClip"><ellipse cx="70" cy="152" rx="112" ry="43"/></clipPath>
+<radialGradient id="shadow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#0A1330" stop-opacity="0.45"/><stop offset="0.6" stop-color="#0A1330" stop-opacity="0.15"/><stop offset="1" stop-color="#0A1330" stop-opacity="0"/></radialGradient>
+<linearGradient id="cyl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0B1630"/><stop offset="0.1" stop-color="#1E3870"/><stop offset="0.26" stop-color="#5C82C8"/><stop offset="0.34" stop-color="#3A5EA6"/><stop offset="0.55" stop-color="#1B3366"/><stop offset="0.8" stop-color="#0D1A3A"/><stop offset="0.93" stop-color="#091228"/><stop offset="1" stop-color="#22386A"/></linearGradient>
+<linearGradient id="ao" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.45"/><stop offset="0.35" stop-color="#000" stop-opacity="0"/><stop offset="0.8" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.3"/></linearGradient>
+<radialGradient id="head" cx="0.36" cy="0.3" r="0.78"><stop offset="0" stop-color="#C3D4F5"/><stop offset="0.14" stop-color="#6B90D6"/><stop offset="0.42" stop-color="#25468C"/><stop offset="0.8" stop-color="#0C1836"/><stop offset="0.94" stop-color="#0A1430"/><stop offset="1" stop-color="#1E3466"/></radialGradient>
+<linearGradient id="topface" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2C4A88"/><stop offset="0.3" stop-color="#7C9DDB"/><stop offset="1" stop-color="#1A2F5E"/></linearGradient>
+<clipPath id="sq"><rect width="140" height="140" rx="32"/></clipPath>
+</defs>
+<g filter="url(#dropShadow)">
+<g transform="translate(100,100) scale(5.885714)">
+<g clip-path="url(#sq)">
+<rect width="140" height="140" fill="url(#bg)"/>
+<path d="M70 13 L115 20.5 Q119 21.2 119 25 L119 62 C119 98 98 118 70 134 C42 118 21 98 21 62 L21 25 Q21 21.2 25 20.5 Z" fill="url(#shield)" stroke="#A4A9B1" stroke-width="2" stroke-linejoin="round"/>
+<ellipse cx="70" cy="62" rx="40" ry="40" fill="url(#glow)"/>
+<ellipse cx="70" cy="112" rx="96" ry="5" fill="#fff" opacity="0.35"/>
+<ellipse cx="70" cy="152" rx="112" ry="43" fill="url(#ground)"/>
+<g clip-path="url(#groundClip)">
+<ellipse cx="50" cy="121" rx="44" ry="7" fill="url(#gloss)"/>
+<g mask="url(#reflMask)"><g transform="translate(70,118) scale(1.6,-0.9)" fill="#0D1A3A">
+<path d="M-15 0 L15 0 L15 -4 Q13 -7 9 -9 L-9 -9 Q-13 -7 -15 -4 Z"/>
+<path d="M-9 -9 Q-6 -18 -5.5 -29 L5.5 -29 Q6 -18 9 -9 Z"/>
+<rect x="-10.5" y="-33.5" width="21" height="4.5" rx="2.2"/>
+<circle cx="0" cy="-42.5" r="8.6"/>
+</g></g>
+<path d="M20 131 Q70 114 120 131" fill="none" stroke="#fff" stroke-width="0.8" opacity="0.25"/>
+</g>
+<ellipse cx="70" cy="152" rx="112" ry="43" fill="none" stroke="url(#rim)" stroke-width="1.6"/>
+<ellipse cx="70" cy="114" rx="26" ry="5" fill="url(#shadow)"/>
+<path d="M48 67 L31 67 L31 59 L15 72 L31 85 L31 77 L48 77 Z" fill="url(#arrL)"/>
+<path d="M92 67 L109 67 L109 59 L125 72 L109 85 L109 77 L92 77 Z" fill="url(#arrR)"/>
+<g transform="translate(70,100) scale(1.6)">
+<path d="M-15 0 L15 0 L15 -4 Q13 -7 9 -9 L-9 -9 Q-13 -7 -15 -4 Z" fill="url(#cyl)"/>
+<ellipse cx="0" cy="0" rx="15" ry="2.4" fill="url(#cyl)"/>
+<path d="M-15 0 L15 0 L15 -4 Q13 -7 9 -9 L-9 -9 Q-13 -7 -15 -4 Z" fill="url(#ao)"/>
+<path d="M-9 -9 Q-6 -18 -5.5 -29 L5.5 -29 Q6 -18 9 -9 Z" fill="url(#cyl)"/>
+<path d="M-9 -9 Q-6 -18 -5.5 -29 L5.5 -29 Q6 -18 9 -9 Z" fill="url(#ao)"/>
+<rect x="-10.5" y="-33.5" width="21" height="4.5" rx="2.2" fill="url(#cyl)"/>
+<ellipse cx="0" cy="-33.3" rx="10.2" ry="1.6" fill="url(#topface)" opacity="0.9"/>
+<circle cx="0" cy="-42.5" r="8.6" fill="url(#head)"/>
+<path d="M4.5 -36 A8.6 8.6 0 0 0 8.2 -40" fill="none" stroke="#8FA6CF" stroke-width="0.9" stroke-linecap="round" opacity="0.7"/>
+<ellipse cx="-3.2" cy="-46" rx="2.5" ry="1.6" fill="#fff" opacity="0.75"/>
+<path d="M-5 -9.4 Q-3.8 -18 -3.4 -28" fill="none" stroke="#9DB6E8" stroke-width="0.6" stroke-linecap="round" opacity="0.6"/>
+</g>
+</g>
+</g>
+</g>
+</svg>
