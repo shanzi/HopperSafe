@@ -22,12 +22,12 @@ open build/HopperSafe.app --args --show-report  # start with the report window o
 
 ```
 HopperSafe
-● Risk: Low (18/100)  ▸               Refresh Now                        ⌘R
+● Risk: Low (18/100)  ▸               Refresh All                        ⌘R
                                       Show Report…
                                       ──
-                                      Preferred Languages        ⚠︎   (all rules, sorted by score; read-only,
-                                      System Time Zone           ○    hover for details; "Off" if turned off
-                                      …                                in Settings)
+                                      Preferred Languages        ⚠︎   (all rules, sorted by score; click one to
+                                      System Time Zone           ○    run it again, hover for details; "Off" if
+                                      …                                turned off in Settings)
                                       ──
                                       Last Checked: Today at 16:50 (Network Change)
                                       Next Check: Today at 17:20     (when periodic checks are on)
@@ -46,11 +46,21 @@ Install Version 0.3.1            (only when a newer release was found)
 Quit HopperSafe                  ⌘Q
 ```
 
-- The Risk submenu lists every rule from the bundled manifest with its result. Hover a rule to see its description and what was found. Rules are turned on and off in Settings.
+- The Risk submenu lists every rule from the bundled manifest with its result. Click a rule to run just that rule again (the score is recomputed with the other rules' last results); hover to see its description and what was found. Rules are turned on and off in Settings.
 - The report window is a web view. It lists every check, including ones that are off, with what was found,
   what the check means (`description`), how to lower it (`advice`, shown for flagged checks only), points, weight and run time.
-  It updates while checks run and has **Check Again** and **Settings…** buttons. **Refresh Now** (⌘R) re-runs the checks without opening it.
-- Automatic checks that cross the warning threshold show a popup with the top risks. Its **Show Details…** button opens the report window.
+  It updates while checks run and has **Check Again** and **Settings…** buttons. **Refresh All** (⌘R) re-runs all checks without opening it.
+- Automatic checks that cross the warning threshold warn with the top risks: as a notification (buttons
+  **Block AI Services…**, **Show Report**, **Snooze 4 Hours**) or, if notifications are off or not allowed, as a popup.
+- **Notifications** (Settings → Notifications, each on by default; allow HopperSafe in System Settings → Notifications):
+  - the result of **Refresh All** or a single-rule refresh;
+  - what changed after an automatic check (risk level, rules newly flagged or cleared), unless it also warned;
+  - warnings, and the offer to unblock once the risk is gone;
+  - a newly found HopperSafe release (once per version), with **Install and Relaunch**.
+  Clicking a notification opens the report (or installs, for a release).
+  If notifications only collect in Notification Center without a banner, macOS is holding banners back for every app
+  (a Focus mode, or screen sharing/mirroring with "Allow notifications when mirroring or sharing the display" off).
+  `HopperSafe --notification-status` shows the permission HopperSafe has; `--test-notification` posts a test.
 - Menu bar icon: outline shield with a check when low; orange shield with a white ! at medium; red warning
   triangle with a white ! at high. While the blocker is on, medium and high show a quieter outline shield with ✕
   (orange or red).
@@ -119,7 +129,7 @@ stray request from an unsupported region never reaches the account. It is a Mac-
 Events that arrive close together are merged into one run. Automatic runs only show a popup when the level
 reaches the threshold (Medium by default) and is new, worse, or 10 or more points higher than the last warning.
 You can switch this to "every run", or snooze warnings for 4 hours.
-A manual **Refresh Now** never shows a popup: the result appears in the menu (and in the report window, if open).
+A manual refresh (Refresh All or a single rule) never shows a popup: the result appears in the menu (and in the report window, if open).
 
 ## Script protocol
 

@@ -1,8 +1,11 @@
 import AppKit
+import UserNotifications
 
 // CLI:
 //   HopperSafe --check [--all] [--html out.html]   run once, print a report, exit 0 low / 1 medium / 2 high
 //   HopperSafe --check-updates                     compare the app version with the latest GitHub release
+//   HopperSafe --refresh-rule <id>                 re-run one rule and re-score (like clicking it in the menu)
+//   HopperSafe --notification-status | --test-notification   notification permission / delivered list, or post a test
 //   HopperSafe --self-test                         verify this bundle's rules, hashes, blocklist and update key
 //   HopperSafe --block-plan [service-id …]          print the root script Block All… would run (runs nothing)
 // Without arguments it starts the menu bar app.
@@ -66,6 +69,35 @@ if let i = args.firstIndex(of: "--block-plan") {
     exit(0)
 }
 
+if args.contains("--notification-status") || args.contains("--test-notification") {   // debug
+    let center = UNUserNotificationCenter.current()
+    center.getNotificationSettings { st in
+        let status = ["notDetermined", "denied", "authorized", "provisional", "ephemeral"]
+        print("authorization: \(st.authorizationStatus.rawValue < status.count ? status[st.authorizationStatus.rawValue] : "\(st.authorizationStatus.rawValue)")")
+        print("alert style: \(st.alertStyle.rawValue) (0 none, 1 banner, 2 alert)  alerts: \(st.alertSetting.rawValue)  notification center: \(st.notificationCenterSetting.rawValue)")
+        print("sound: \(st.soundSetting.rawValue)  lock screen: \(st.lockScreenSetting.rawValue)  time-sensitive: \(st.timeSensitiveSetting.rawValue)")
+        guard args.contains("--test-notification") else {
+            center.getDeliveredNotifications { list in
+                print("delivered (in Notification Center): \(list.count)")
+                for n in list.suffix(8) { print("  \(n.date) \(n.request.content.categoryIdentifier): \(n.request.content.title)") }
+                exit(0)
+            }
+            return
+        }
+        center.requestAuthorization(options: [.alert, .sound]) { granted, error in
+            print("requestAuthorization: granted=\(granted) error=\(error.map { "\($0)" } ?? "none")")
+            let c = UNMutableNotificationContent()
+            c.title = "HopperSafe Test"
+            c.body = "If you can see this, notifications work."
+            center.add(UNNotificationRequest(identifier: "test", content: c, trigger: nil)) { err in
+                print("add: \(err.map { "\($0)" } ?? "ok")")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { exit(0) }
+            }
+        }
+    }
+    dispatchMain()
+}
+
 if args.contains("--dump-menu") {          // debug: print the status menu as text (after the release lookup)
     Task { @MainActor in
         func dump(_ menu: NSMenu, _ indent: String) {
@@ -85,6 +117,22 @@ if args.contains("--dump-menu") {          // debug: print the status menu as te
         let menu = NSMenu()
         delegate.menuNeedsUpdate(menu)
         dump(menu, "")
+        exit(0)
+    }
+    dispatchMain()
+}
+
+if let i = args.firstIndex(of: "--refresh-rule"), i + 1 < args.count {   // same as clicking a rule in the menu
+    Task { @MainActor in
+        let engine = CheckEngine.shared
+        let before = engine.latest
+        guard let a = await engine.refresh(checkID: args[i + 1]) else {
+            FileHandle.standardError.write(Data("Unknown or disabled rule \(args[i + 1])\n".utf8))
+            exit(3)
+        }
+        let r = a.results.first { $0.id == args[i + 1] }!
+        print("\(r.name): \(r.error ?? r.detail) (score \(String(format: "%.2f", r.score)))")
+        print("Risk \(before.map { "\($0.score)" } ?? "–") → \(a.score)/100, \(a.results.count) results kept")
         exit(0)
     }
     dispatchMain()

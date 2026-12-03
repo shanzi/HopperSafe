@@ -35,6 +35,13 @@ final class AppSettings: ObservableObject {
     /// Look for a newer app release on GitHub in the background whenever a check runs (failures are ignored).
     @Published var checkReleaseBeforeCheck: Bool { didSet { d.set(checkReleaseBeforeCheck, forKey: "checkReleaseBeforeCheck") } }
 
+    /// System notifications for: manual refresh results, changes found by automatic checks,
+    /// warnings (instead of the popup) and newly found app releases.
+    @Published var notifyRefresh: Bool { didSet { d.set(notifyRefresh, forKey: "notifyRefresh") } }
+    @Published var notifyChanges: Bool { didSet { d.set(notifyChanges, forKey: "notifyChanges") } }
+    @Published var notifyWarnings: Bool { didSet { d.set(notifyWarnings, forKey: "notifyWarnings") } }
+    @Published var notifyUpdates: Bool { didSet { d.set(notifyUpdates, forKey: "notifyUpdates") } }
+
     @Published var snoozedUntil: Date? { didSet { d.set(snoozedUntil, forKey: "snoozedUntil") } }
 
     @Published var launchAtLogin: Bool {
@@ -58,6 +65,7 @@ final class AppSettings: ObservableObject {
             "periodic": true, "intervalMinutes": 30,
             "alertThreshold": RiskLevel.medium.rawValue, "alertPolicy": AlertPolicy.onWorsen.rawValue,
             "showScoreInMenuBar": true, "offerBlocking": true, "checkReleaseBeforeCheck": true,
+            "notifyRefresh": true, "notifyChanges": true, "notifyWarnings": true, "notifyUpdates": true,
         ])
         onNetworkChange = d.bool(forKey: "onNetworkChange")
         onWake = d.bool(forKey: "onWake")
@@ -72,6 +80,10 @@ final class AppSettings: ObservableObject {
         blockSelection = (d.dictionary(forKey: "blockSelection") as? [String: Bool]) ?? [:]
         offerBlocking = d.bool(forKey: "offerBlocking")
         checkReleaseBeforeCheck = d.bool(forKey: "checkReleaseBeforeCheck")
+        notifyRefresh = d.bool(forKey: "notifyRefresh")
+        notifyChanges = d.bool(forKey: "notifyChanges")
+        notifyWarnings = d.bool(forKey: "notifyWarnings")
+        notifyUpdates = d.bool(forKey: "notifyUpdates")
         snoozedUntil = d.object(forKey: "snoozedUntil") as? Date
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }

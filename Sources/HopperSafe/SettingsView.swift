@@ -24,6 +24,20 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
+            Section("Notifications") {
+                Toggle("Results when I refresh from the menu", isOn: $settings.notifyRefresh)
+                Toggle("Changes found by automatic checks", isOn: $settings.notifyChanges)
+                Toggle("Warnings as notifications (otherwise a popup)", isOn: $settings.notifyWarnings)
+                Toggle("New HopperSafe versions", isOn: $settings.notifyUpdates)
+                Text("Allow HopperSafe in System Settings → Notifications. If notifications are off there, warnings still appear as a popup.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Open Notification Settings…") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+            }
+
             Section("Warnings") {
                 Picker("Warn at", selection: $settings.alertThreshold) {
                     Text("Medium risk (31+)").tag(RiskLevel.medium)

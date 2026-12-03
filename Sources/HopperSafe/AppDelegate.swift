@@ -13,6 +13,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var alertShowing = false
     private var checkingUpdates = false
     private var installingUpdate = false
+    private let notifier = Notifier.shared
+    /// The assessment before the latest one, to describe what changed.
+    private var lastSeen: Assessment?
+    /// Set while a single rule is re-run from the menu, so its notification names the rule.
+    private var refreshingRule: String?
     /// A newer release found by the last lookup (automatic or Check for Updates…).
     private var availableRelease: ReleaseInfo?
     /// How many risk signals the menu lists before "Show All Checks…".
@@ -25,9 +30,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private var lastAlertedScore: Int { get { d.integer(forKey: "lastAlertedScore") } set { d.set(newValue, forKey: "lastAlertedScore") } }
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        Notifier.shared.attachDelegate()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         CheckStore.removeLegacyDownloads()
         AppUpdater.markLaunched()          // tells a waiting update helper that this version started
+        lastSeen = engine.latest
+        notifier.onAction = { [weak self] action, category in self?.notificationAction(action, category) }
+        notifier.setUp()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let menu = NSMenu()
         menu.delegate = self
@@ -56,8 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Debug: shows the warning popup for made-up high-risk results (nothing is saved, buttons do
-    /// nothing), then quits. `open -n HopperSafe.app --args --simulate-warning [--blocked]`
+    /// Debug: shows the warning (notification or popup) for made-up high-risk results (nothing is saved,
+    /// buttons do nothing), then quits. `open -n HopperSafe.app --args --simulate-warning [--blocked]`
     private var simulating = false
     private var simulated: Assessment?
     private func simulateWarning() {
@@ -78,9 +90,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let a = Scorer.assess(results, trigger: .network, source: "simulation")
         simulated = a
         updateStatusItem()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        // Wait for the notification permission to be read, so the notification path can be shown too.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            let viaNotification = self.settings.notifyWarnings && self.notifier.isAuthorized
             self.showWarning(a)
-            NSApp.terminate(nil)
+            // A posted notification needs a moment before the process exits; a popup has already been closed.
+            DispatchQueue.main.asyncAfter(deadline: .now() + (viaNotification ? 3 : 0)) { NSApp.terminate(nil) }
         }
     }
 
@@ -104,11 +119,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let status = await UpdateStatus.fetch()
         guard !status.failed else { return }
         availableRelease = status.release
+        // One notification per new version.
+        if let r = status.release, settings.notifyUpdates, d.string(forKey: "notifiedRelease") != r.version {
+            d.set(r.version, forKey: "notifiedRelease")
+            notifier.post(.release, title: "HopperSafe \(r.version) Is Available",
+                          body: "You have \(AppUpdates.currentVersion). Install it from the HopperSafe menu or here.",
+                          id: "release")
+        }
     }
 
     private func handle(_ a: Assessment) {
         updateStatusItem()
-        if a.trigger == .manual { return }   // the report window shows manual results live
+        let previous = lastSeen
+        lastSeen = a
+        notifier.refreshAuthorization()
+        if a.trigger == .manual {             // no popup; a notification with the result instead
+            if settings.notifyRefresh { notifyRefresh(a, previous: previous) }
+            return
+        }
+        defer { if !warnedThisRun, settings.notifyChanges { notifyChange(a, previous: previous) } }
+        warnedThisRun = false
 
         blocker.refreshState()
         // The raw environment score decides whether the risk is really gone (never the lowered one,
@@ -127,13 +157,78 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settings.alertPolicy == .everyRun || worse || jumped {
             lastAlertedLevel = shown.level
             lastAlertedScore = shown.score
+            warnedThisRun = true
             showWarning(a)
+        }
+    }
+
+    private var warnedThisRun = false
+
+    // MARK: - Notifications
+
+    /// After Refresh All or a single-rule refresh.
+    private func notifyRefresh(_ a: Assessment, previous: Assessment?) {
+        let shown = blocker.effective(a)
+        let risk = "Risk: \(shown.level.name) (\(shown.score)/100)"
+        if let id = refreshingRule, let r = a.results.first(where: { $0.id == id }) {
+            let status = r.error != nil ? "Error" : r.isHit ? "Flagged" : "OK"
+            notifier.post(.refresh, title: "\(r.name): \(status)", body: "\(r.error ?? r.detail)\n\(risk)")
+        } else {
+            var body = resultSummary(a)
+            if let change = changeLines(a, previous: previous) { body += "\n" + change }
+            notifier.post(.refresh, title: risk, body: body)
+        }
+    }
+
+    /// After an automatic check, when the shown risk level or the set of flagged rules changed.
+    private func notifyChange(_ a: Assessment, previous: Assessment?) {
+        guard let previous, let change = changeLines(a, previous: previous) else { return }
+        let shown = blocker.effective(a)
+        notifier.post(.change, title: "Risk: \(shown.level.name) (\(shown.score)/100)", body: change)
+    }
+
+    /// "Risk went from Low to Medium." / "Newly flagged: …" / "Cleared: …", or nil if nothing changed.
+    private func changeLines(_ a: Assessment, previous: Assessment?) -> String? {
+        guard let previous else { return nil }
+        let before = blocker.effective(previous).level, after = blocker.effective(a).level
+        let oldHits = Set(previous.hits.map(\.id)), newHits = Set(a.hits.map(\.id))
+        let ran = Set(a.results.map(\.id))
+        let flagged = a.hits.filter { !oldHits.contains($0.id) }.map(\.name)
+        let cleared = previous.hits.filter { !newHits.contains($0.id) && ran.contains($0.id) }.map(\.name)
+        var lines: [String] = []
+        if before != after { lines.append("Risk went from \(before.name) to \(after.name).") }
+        if !flagged.isEmpty { lines.append("Newly flagged: \(flagged.joined(separator: ", ")).") }
+        if !cleared.isEmpty { lines.append("Cleared: \(cleared.joined(separator: ", ")).") }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    private func notificationAction(_ action: Notifier.Action, _ category: Notifier.Category?) {
+        guard !simulating else { return }
+        switch action {
+        case .showReport: report.show()
+        case .open: category == .release ? installAvailableUpdate() : report.show()
+        case .block: performBlock()
+        case .unblock: performUnblock()
+        case .snooze: settings.snoozedUntil = Date().addingTimeInterval(4 * 3600)
+        case .install: installAvailableUpdate()
         }
     }
 
     // MARK: - Popup
 
     private func showWarning(_ a: Assessment) {
+        if settings.notifyWarnings, notifier.isAuthorized {
+            let shown = blocker.effective(a)
+            blocker.refreshState()
+            let toBlock = selectedServices.filter { !blocker.blockedServices.contains($0.id) }
+            let offer = settings.offerBlocking && !toBlock.isEmpty
+            let top = a.hits.prefix(menuTopRisks).map { "\($0.name): \($0.detail)" }.joined(separator: "\n")
+            notifier.post(offer ? .warningBlock : .warning,
+                          title: "\(shown.level.label) environment — \(shown.score)/100",
+                          body: top + (offer ? "\nBlock \(Blocker.list(toBlock.map(\.name))) until it’s safe again?" : ""),
+                          id: "warning", sound: true)
+            return
+        }
         guard !alertShowing else { return }
         alertShowing = true
         defer { alertShowing = false }
@@ -179,6 +274,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// After an automatic check finds the environment safe again while services are still blocked.
     private func offerUnblock(_ a: Assessment) {
+        if settings.notifyWarnings, notifier.isAuthorized {
+            notifier.post(.unblock, title: "\(a.level.label) environment — \(a.score)/100",
+                          body: "The risk signals are gone, but AI services are still blocked on this Mac.", id: "warning")
+            return
+        }
         guard !alertShowing else { return }
         alertShowing = true
         defer { alertShowing = false }
@@ -291,8 +391,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                               action: nil, keyEquivalent: "")
         if let shown { item.image = levelDot(shown.level) }
         let sub = NSMenu()
-        let run = NSMenuItem(title: engine.isRunning ? "Refreshing…" : "Refresh Now",
-                             action: engine.isRunning ? nil : #selector(refreshNow), keyEquivalent: "r")
+        let run = NSMenuItem(title: engine.isRunning && engine.refreshing == nil ? "Refreshing…" : "Refresh All",
+                             action: engine.isRunning ? nil : #selector(refreshAll), keyEquivalent: "r")
         run.target = self
         sub.addItem(run)
         sub.addItem(action("Show Report…", #selector(showReportWindow)))
@@ -322,7 +422,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return parts.joined(separator: " · ")
     }
 
-    /// The rules in the Risk submenu, read-only: highest contribution first, then passed checks by weight,
+    /// The rules in the Risk submenu (click one to run it again): highest contribution first, then passed checks by weight,
     /// errors, and checks turned off in Settings, each with its status right-aligned. Hover for details.
     private func ruleItems() -> [NSMenuItem] {
         let checks = engine.loaded?.manifest.checks ?? []
@@ -350,23 +450,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let on = settings.isEnabled(c)
             let r = results[c.id]
             let (status, color): (String, NSColor) = {
+                if engine.refreshing == c.id { return ("…", .secondaryLabelColor) }
                 guard on, let r else { return (on ? "" : "Off", .tertiaryLabelColor) }
                 if r.error != nil { return ("Error", .systemRed) }
                 return r.isHit ? ("⚠︎", .systemOrange) : ("○", .systemGreen)
             }()
-            // Not clickable, but drawn in the normal text color so the list stays readable.
-            let mi = NSMenuItem(title: c.name, action: nil, keyEquivalent: "")
-            mi.isEnabled = false
-            let title = NSMutableAttributedString(string: c.name, attributes: [
-                .font: font, .foregroundColor: on ? NSColor.labelColor : NSColor.secondaryLabelColor, .paragraphStyle: para,
-            ])
+            // Click to run this rule again; rules turned off in Settings can't be run from here.
+            let mi = action(c.name, #selector(refreshRule(_:)))
+            mi.representedObject = c.id
+            if !on || engine.isRunning { mi.action = nil }
+            let title = NSMutableAttributedString(string: c.name, attributes: [.font: font, .paragraphStyle: para])
             if !status.isEmpty {
                 title.append(NSAttributedString(string: "\t" + status, attributes: [
                     .font: font, .foregroundColor: color, .paragraphStyle: para,
                 ]))
             }
             mi.attributedTitle = title
-            mi.toolTip = [c.description, r.map { "Found: " + ($0.error ?? $0.detail) }]
+            mi.toolTip = [c.description, r.map { "Found: " + ($0.error ?? $0.detail) },
+                          on ? "Click to check again." : "Turned off in Settings."]
                 .compactMap { $0 }.joined(separator: "\n")
             return mi
         }
@@ -474,7 +575,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Actions
 
-    @objc private func refreshNow() { runCheck(.manual) }
+    @objc private func refreshAll() { runCheck(.manual) }
+
+    @objc private func refreshRule(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        Task { @MainActor in
+            refreshingRule = id
+            await engine.refresh(checkID: id)
+            refreshingRule = nil
+            updateStatusItem()
+        }
+    }
     @objc private func showReportWindow() { report.show() }
     @objc private func toggleNetwork() { settings.onNetworkChange.toggle() }
     @objc private func toggleWake() { settings.onWake.toggle() }
